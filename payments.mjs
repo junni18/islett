@@ -13,6 +13,7 @@ export function checkoutSettings(env) {
   const amount = Number(env.PRICE_CENTAVOS);
   const usdAmount = Number(env.PRICE_USD_CENTS || 299);
   const original = (value, current) => {
+    if (!value?.trim()) return current * 2;
     const price = Number(value);
     return Number.isSafeInteger(price) && price > current && price <= 99999999 ? price : 0;
   };

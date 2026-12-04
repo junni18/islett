@@ -56,7 +56,7 @@ export function createPayPal(settings, fetchImpl = fetch) {
         payment_source: { paypal: { experience_context: {
           user_action: 'PAY_NOW', shipping_preference: 'NO_SHIPPING', payment_method_preference: 'IMMEDIATE_PAYMENT_REQUIRED',
           return_url: origin + '/buy/paypal/return?order=' + order.id,
-          cancel_url: origin + '/?dialog=buy&status=canceled' + (order.market === 'abroad' ? '&market=abroad' : '')
+          cancel_url: origin + '/?dialog=buy&status=canceled'
         } } }
       }, order.id);
       const link = data.links?.find(entry => ['payer-action', 'approve'].includes(entry.rel));

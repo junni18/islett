@@ -7,11 +7,12 @@
   <meta name="description" content="Islet brings your app dock, search, calendar, media, and quick controls to one small spot on Windows. Try the interactive demo.">
   <title>Islet — A little island. Endless possibilities.</title>
   <link rel="icon" href="assets/islet-icon.png" type="image/png">
-  <link rel="stylesheet" href="/styles.css?v=usage-dashboard">
-  <link rel="stylesheet" href="/buy.css?v=checkout-4">
-  <script defer src="/site-dialogs.js?v=2"></script>
+  <link rel="stylesheet" href="/styles.css?v=active-nav">
+  <link rel="stylesheet" href="/buy.css?v=checkout-5">
+  <script defer src="/site-dialogs.js?v=3"></script>
   <script defer src="assets/lucide.min.js"></script>
   <script defer src="/site-icons.js"></script>
+  <script defer src="/site-nav.js"></script>
 
 </head>
 <body>
@@ -73,11 +74,17 @@
       <section class="usage-preview" aria-labelledby="resource-heading">
         <div class="usage-preview-head">
           <div><h3 id="resource-heading">Resource usage</h3><p>Find your live readings in <strong>Settings → Usage</strong> on Windows.</p></div>
-          <span class="usage-sample">Sample readings</span>
+          <div class="usage-preview-controls">
+            <span class="usage-sample">Sample readings</span>
+            <fieldset class="usage-mode" aria-label="Sample activity">
+              <label><input type="radio" name="usage-mode" value="idle" aria-controls="usage-readings" checked><span>Idle</span></label>
+              <label><input type="radio" name="usage-mode" value="active" aria-controls="usage-readings"><span>Active</span></label>
+            </fieldset>
+          </div>
         </div>
-        <dl class="usage-metrics" aria-label="Sample Islet resource readings">
-          <div><dt><i data-lucide="cpu" aria-hidden="true"></i>CPU</dt><dd>0.42<small> %</small></dd><dd class="usage-definition">Share of system CPU</dd></div>
-          <div><dt><i data-lucide="memory-stick" aria-hidden="true"></i>Private RAM</dt><dd>118<small> MiB</small></dd><dd class="usage-definition">Memory held by Islet</dd></div>
+        <dl id="usage-readings" class="usage-metrics" aria-label="Sample Islet resource readings">
+          <div><dt><i data-lucide="cpu" aria-hidden="true"></i>CPU</dt><dd><span class="usage-idle">0.42</span><span class="usage-active">2.36</span><small> %</small></dd><dd class="usage-definition">Share of system CPU</dd></div>
+          <div><dt><i data-lucide="memory-stick" aria-hidden="true"></i>Private RAM</dt><dd><span class="usage-idle">118</span><span class="usage-active">132</span><small> MiB</small></dd><dd class="usage-definition">Memory held by Islet</dd></div>
           <div><dt><i data-lucide="layers" aria-hidden="true"></i>Processes</dt><dd>3</dd><dd class="usage-definition">App processes measured</dd></div>
         </dl>
         <p class="usage-preview-note">Readings in the Windows app refresh every second and vary with your PC and activity.</p>
@@ -93,15 +100,20 @@
     </section>
     <section class="support wrap" id="support" aria-labelledby="support-heading">
       <h2 id="support-heading">Support</h2>
-      <div class="support-questions">
-        <details><summary>Does Islet stay on screen all the time?</summary><p>It sits at the top of your primary display. Turn on auto-hide in Settings to reveal it when you move the pointer to the top edge.</p></details>
-        <details><summary>Do I need a Groq key?</summary><p>Only for AI questions. Local app search, the dock, calendar, and Windows controls work without a key. A follow-up sends the current chat history to Groq.</p></details>
-        <details><summary>Can I change how it looks?</summary><p>Yes. Choose Dark, Light, or Neon, import custom dock icons, and adjust Islet’s position and shortcuts.</p></details>
-        <details><summary>Can I install it from this page?</summary><p>Yes. Use <a href="/download/windows">Download for Windows</a> to get the 64-bit Windows installer. Islet starts with a seven-day trial.</p></details>
-        <details><summary>Where do I enter my activation key?</summary><p>On the Windows PC you want to activate, open Islet → Settings → License. Paste the key from the thank-you page or your email. Keep that PC online for the first activation. Choose <strong>Exit</strong> below Device ID to close Islet from the license screen.</p></details>
+      <div class="support-layout">
+        <div class="support-questions">
+          <details><summary>Does Islet stay on screen all the time?</summary><p>It sits at the top of your primary display. Turn on auto-hide in Settings to reveal it when you move the pointer to the top edge.</p></details>
+          <details><summary>Do I need a Groq key?</summary><p>Only for AI questions. Local app search, the dock, calendar, and Windows controls work without a key. A follow-up sends the current chat history to Groq.</p></details>
+          <details><summary>Can I change how it looks?</summary><p>Yes. Choose Dark, Light, or Neon, import custom dock icons, and adjust Islet’s position and shortcuts.</p></details>
+          <details><summary>Can I install it from this page?</summary><p>Yes. Use <a href="/download/windows">Download for Windows</a> to get the 64-bit Windows installer. Islet starts with a seven-day trial.</p></details>
+          <details><summary>Where do I enter my activation key?</summary><p>On the Windows PC you want to activate, open Islet → Settings → License. Paste the key from the thank-you page or your email. Keep that PC online for the first activation. Choose <strong>Exit</strong> below Device ID to close Islet from the license screen.</p></details>
+        </div>
+        <section class="support-message" aria-labelledby="support-message-heading">
+          <h3 id="support-message-heading">Send a message</h3>
+          <!-- ISLET_SUPPORT_FORM -->
+          <!-- ISLET_SUPPORT_CONTACT -->
+        </section>
       </div>
-      <p class="support-contact"><a class="button button-primary" href="/?dialog=support#support" data-site-dialog="support">Send a message</a></p>
-      <!-- ISLET_SUPPORT_CONTACT -->
     </section>
   </main>
   <footer class="footer"><div class="wrap"><a class="brand" href="#home"><img class="brand-mark" src="assets/islet-icon.png" width="34" height="34" alt="">Islet</a><a class="footer-support" href="#support">Support</a><span><a href="https://db-ip.com">IP geolocation by DB-IP</a></span></div></footer>

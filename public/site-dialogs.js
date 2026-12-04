@@ -87,6 +87,11 @@ if (dialog && typeof dialog.showModal === 'function') {
 
 document.addEventListener('submit', async event => {
   const form = event.target;
+  if (form.matches('[data-support-inline]')) {
+    event.preventDefault();
+    await submitInlineSupport(form);
+    return;
+  }
   if (!form.matches('[data-dialog-submit]')) return;
   event.preventDefault();
   const button = form.querySelector('button[type="submit"]');
@@ -106,6 +111,24 @@ document.addEventListener('submit', async event => {
     button.disabled = false;
   }
 });
+
+async function submitInlineSupport(form) {
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  button.disabled = true;
+  showStatus(form, 'Sending your message…');
+  try {
+    const response = await fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)) });
+    const { message } = await response.json();
+    if (typeof message !== 'string') throw new Error('Support response is missing');
+    if (response.ok) form.reset();
+    showStatus(form, message);
+  } catch {
+    showStatus(form, 'Something went wrong. Please try again.');
+  } finally {
+    button.disabled = false;
+  }
+}
 
 function watchQr(container) {
   const qr = container.querySelector('[data-qr-thanks]');

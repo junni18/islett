@@ -37,7 +37,7 @@ The equivalent Nginx location block inside the HTTPS vhost is:
 
 Open https://islet.lspu.site/healthz, then visit the homepage and use Download for Windows. Run npm run stats from the project directory to check the counts.
 
-The homepage includes a Support FAQ and a Send a message dialog. Messages are saved in MongoDB and appear under Support inbox in /admn. Set SUPPORT_EMAIL in .env if you also want to publish an email link.
+The homepage includes a Support FAQ and a Send a message form. Messages are saved in MongoDB and appear under Support inbox in /admn. Set SUPPORT_EMAIL in .env if you also want to publish an email link.
 
 ## Test checkout and license email
 
@@ -57,9 +57,11 @@ PayMongo must enable QR Ph Payment Acceptance for this merchant before the live 
 
 In the PayPal Developer Dashboard, open Apps & Credentials, select Sandbox, and create a REST app with a Sandbox business account. Put its client ID and secret in PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET. Keep CHECKOUT_MODE=test. If you want to test only PayPal, set PAYMONGO_ENABLED=0. Otherwise leave it at 1 and retain your PayMongo test configuration.
 
-Set TARGET_USER=global for automatic country detection. Philippine visitors see QR Ph in pesos when PayMongo is enabled. International visitors see PayPal in US dollars. PRICE_CENTAVOS=9900 sets the local price to PHP 99.00, and PRICE_USD_CENTS=299 sets the international price to USD 2.99. Global mode shows a region selector when the country is unknown. Use TARGET_USER=ph or TARGET_USER=abroad and restart to test a specific region.
+Set TARGET_USER=global for automatic country detection. Philippine visitors see QR Ph in pesos when PayMongo is enabled. International visitors see PayPal in US dollars. PRICE_CENTAVOS=9900 sets the local price to PHP 99.00, and PRICE_USD_CENTS=299 sets the international price to USD 2.99. When the country is unknown, checkout defaults to PayPal if configured and QR Ph otherwise. Use TARGET_USER=ph or TARGET_USER=abroad and restart to test a specific region.
 
-Set ORIGINAL_PRICE_CENTAVOS or ORIGINAL_PRICE_USD_CENTS to a genuine regular price to display it crossed out beside the current price. Leave the corresponding field blank to show the current price only.
+Buyers can enter an optional email address in checkout. When license email is configured, the address entered at checkout takes precedence over any email returned by the payment provider. Test deliveries use TEST_RECIPIENT_EMAIL. The thank-you page also displays the license key.
+
+The crossed-out reference price defaults to twice the current price. Use ORIGINAL_PRICE_CENTAVOS or ORIGINAL_PRICE_USD_CENTS to set a reference price in minor units, or set the corresponding field to 0 to hide it.
 
 With aaPanel's local proxy, keep TRUST_LOCAL_PROXY=1 and make sure Nginx overwrites X-Real-IP with $remote_addr as shown above. If you use a CDN, configure Nginx to recover the visitor IP only from trusted CDN proxies. The app uses the bundled DB-IP country database locally. VPNs and proxies can affect the result. If your local reverse proxy already overwrites X-Islet-Country from a trusted source, you can enable TRUST_COUNTRY_HEADER=1 to use that header first. PayPal can hold USD payments pending if your account is not configured to accept them in Payment Receiving Preferences.
 

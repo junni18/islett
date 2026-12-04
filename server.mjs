@@ -27,7 +27,7 @@ const installerName = 'Islet_0.2.4_x64-setup.exe';
 const installer = new URL('./installer/' + installerName, import.meta.url);
 const countryDatabaseFile = new URL('./geoip/dbip-country-lite.mmdb.gz', import.meta.url);
 const unzip = promisify(gunzip);
-const allowedStatic = /^\/(?:styles\.css|site-icons\.js|site-dialogs\.js|buy\.css|admin\.css|admin-filters\.js|checkout-status\.js|assets\/[A-Za-z0-9][A-Za-z0-9._-]*|demo-app\/(?:vendor\/)?[A-Za-z0-9][A-Za-z0-9._-]*)$/;
+const allowedStatic = /^\/(?:styles\.css|site-icons\.js|site-nav\.js|site-dialogs\.js|buy\.css|admin\.css|admin-filters\.js|checkout-status\.js|assets\/[A-Za-z0-9][A-Za-z0-9._-]*|demo-app\/(?:vendor\/)?[A-Za-z0-9][A-Za-z0-9._-]*)$/;
 const orderIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const browserTokenPattern = /^[a-f0-9]{64}$/;
 
@@ -63,7 +63,8 @@ async function serveFile(req, res, file, headers) {
 function priceLabel(market) {
   const format = new Intl.NumberFormat(market.currency === 'USD' ? 'en-US' : 'en-PH', { style: 'currency', currency: market.currency });
   const price = amount => (market.currency === 'USD' ? 'US' : '') + format.format(amount / 100);
-  return `<span class="price-pair"><strong>${price(market.amount)}</strong>${market.original ? `<del aria-label="Regular price ${price(market.original)}">${price(market.original)}</del>` : ''}</span>`;
+  const reference = market.original ? `<del aria-label="Reference price ${price(market.original)}">${price(market.original)}</del>` : '';
+  return `<span class="price-pair">${reference}<strong>${price(market.amount)}</strong></span>`;
 }
 
 function checkoutProvider(settings, market) {
@@ -72,26 +73,25 @@ function checkoutProvider(settings, market) {
   return settings.paypal ? 'paypal' : null;
 }
 
-function replyDialog(res, status, html) {
-  return reply(res, status, JSON.stringify({ html }), 'application/json; charset=utf-8');
+function replyDialog(res, status, html, message) {
+  return reply(res, status, JSON.stringify({ html, message }), 'application/json; charset=utf-8');
 }
 
-function buyDialog(settings, market, message = '', qr) {
-  const field = `<input type="hidden" name="market" value="${market.region}">`;
-  const selector = market.choose ? `<nav class="market-options" aria-label="Checkout region">
-    <a href="/?dialog=buy&amp;market=ph" data-site-dialog="buy"${market.region === 'ph' ? ' aria-current="page"' : ''}>Philippines</a>
-    <a href="/?dialog=buy&amp;market=abroad" data-site-dialog="buy"${market.region === 'abroad' ? ' aria-current="page"' : ''}>Outside the Philippines</a>
-    </nav>` : '';
+function buyDialog(settings, market, message = '', qr, emailError = false) {
   const provider = checkoutProvider(settings, market);
   const form = settings.mode === 'off' ? '<p>Online checkout is currently unavailable.</p>' : `
-    ${qr ? '' : selector}
     <div class="order-summary">
       <div><h2>Islet license</h2><p>Up to two Windows PCs</p></div>
       <div class="order-total">${priceLabel(market)}<p>One-time payment</p></div>
     </div>
     ${settings.mode === 'test' ? '<p class="checkout-test"><strong>Test checkout</strong> · Test licenses only</p>' : ''}
     ${qr ? qrContent(qr, settings.mode) : provider ? `<form class="payment-form" method="post" action="/api/checkout${provider === 'paypal' ? '/paypal' : ''}"${provider === 'paymongo' ? ' data-dialog-submit' : ''}>
-      ${field}<button class="button button-primary" type="submit">${provider === 'paypal' ? 'Pay with PayPal' : settings.mode === 'test' ? 'Start QR Ph test' : 'Generate QR Ph code'}</button>
+      <label for="checkout-email">Email <span class="optional-label">(optional)</span></label>
+      <input id="checkout-email" name="email" type="email" autocomplete="email" maxlength="254" aria-describedby="checkout-email-note"${emailError ? ' aria-invalid="true"' : ''}>
+      <p id="checkout-email-note">${emailError ? 'Enter a valid email address or leave this field blank.'
+        : !settings.emailEnabled ? 'Your license key will be on the confirmation page.'
+        : settings.mode === 'test' ? 'Test emails go to the configured test inbox.' : 'We’ll email your license key after payment.'}</p>
+      <button class="button button-primary" type="submit">${provider === 'paypal' ? 'Pay with PayPal' : settings.mode === 'test' ? 'Start QR Ph test' : 'Generate QR Ph code'}</button>
       ${provider === 'paymongo' && settings.mode === 'live' ? '<p>Scan the code with a participating bank or e-wallet app.</p>' : ''}
     </form>` : '<p class="notice" role="status">Checkout is currently unavailable in your region.</p>'}`;
   return `
@@ -112,24 +112,30 @@ function qrContent(qr, mode) {
     ${payment}
     <p role="status" class="qr-status">Waiting for payment confirmation</p>
     <a href="${thanks}">Check payment status</a>
-    <a href="/?dialog=buy&amp;market=ph" data-site-dialog="buy" data-qr-restart hidden>Back to checkout</a>
+    <a href="/?dialog=buy" data-site-dialog="buy" data-qr-restart hidden>Back to checkout</a>
     </section>`;
+}
+
+function supportForm(fields = {}, inline = false) {
+  const prefix = inline ? 'support-' : '';
+  return `<form method="post" action="/api/dialogs/support" ${inline ? 'class="support-form" data-support-inline' : 'data-dialog-submit'}>
+      <label for="${prefix}email">Your email</label>
+      <input id="${prefix}email" name="email" type="email" maxlength="254" autocomplete="email" required value="${escapeHtml(fields.email)}">
+      <label for="${prefix}subject">Subject</label>
+      <input id="${prefix}subject" name="subject" maxlength="120" required value="${escapeHtml(fields.subject)}">
+      <label for="${prefix}message">Message</label>
+      <textarea id="${prefix}message" name="message" rows="${inline ? 4 : 5}" maxlength="2000" required aria-describedby="${prefix}message-note">${escapeHtml(fields.message)}</textarea>
+      <p id="${prefix}message-note">Please leave out passwords and activation keys.</p>
+      <button class="button button-primary" type="submit">Send message</button>
+      ${inline ? '<p class="notice" role="status" data-request-status></p>' : ''}
+    </form>`;
 }
 
 function supportDialog(notice = '', fields = {}, sent = false) {
   return `
     <header class="purchase-header"><img src="/assets/islet-icon.png" width="48" height="48" alt=""><h1>${sent ? 'Message sent' : 'Send a message'}</h1></header>
     ${notice ? '<p class="notice" role="status">' + escapeHtml(notice) + '</p>' : ''}
-    ${sent ? '' : `<form method="post" action="/api/dialogs/support" data-dialog-submit>
-      <label for="email">Your email</label>
-      <input id="email" name="email" type="email" maxlength="254" autocomplete="email" required value="${escapeHtml(fields.email)}">
-      <label for="subject">Subject</label>
-      <input id="subject" name="subject" maxlength="120" required value="${escapeHtml(fields.subject)}">
-      <label for="message">Message</label>
-      <textarea id="message" name="message" rows="5" maxlength="2000" required aria-describedby="message-note">${escapeHtml(fields.message)}</textarea>
-      <p id="message-note">Please leave out passwords and activation keys.</p>
-      <button class="button button-primary" type="submit">Send message</button>
-    </form>`}`;
+    ${sent ? '' : supportForm(fields)}`;
 }
 
 function thanksPage(order, reference) {
@@ -197,7 +203,7 @@ function rateLimit(trustProxy, perClient, overall) {
 }
 
 export function createApp(store, settings, { origin, issuer = { mode: 'off' }, supportEmail, adminCredential, trustProxy = false,
-  trustCountryHeader = false, fetchImpl = fetch, logError = console.error }) {
+  trustCountryHeader = false, renderIngress = false, fetchImpl = fetch, logError = console.error }) {
   const contact = supportEmail && validEmail.test(supportEmail)
     ? `<p class="support-contact"><a href="mailto:${encodeURIComponent(supportEmail).replace('%40', '@')}">Email Islet support</a></p>`
     : '';
@@ -211,12 +217,12 @@ export function createApp(store, settings, { origin, issuer = { mode: 'off' }, s
   const paypal = createPayPal(settings, fetchImpl);
   const countryDatabase = settings.mode !== 'off' && (settings.target || 'global') === 'global'
     ? readFile(countryDatabaseFile).then(unzip).then(data => new Reader(data)).catch(() => {
-      logError('Could not load the IP country database. Checkout will use the region selector when the proxy supplies no country.');
+      logError('Could not load the IP country database. Checkout will use the default payment method when the country is unknown.');
       return null;
     })
     : null;
 
-  async function marketFor(req, selection) {
+  async function marketFor(req) {
     const target = settings.target || 'global';
     let country;
     if (target === 'global') {
@@ -224,29 +230,29 @@ export function createApp(store, settings, { origin, issuer = { mode: 'off' }, s
       if (isCountryCode(header)) {
         country = header;
       } else {
-        const address = clientAddress(req, trustProxy);
+        const renderIp = renderIngress ? req.headers['cf-connecting-ip'] : undefined;
+        const address = typeof renderIp === 'string' && isIP(renderIp) ? renderIp : clientAddress(req, trustProxy);
         if (countryDatabase && address && isIP(address)) {
           country = (await countryDatabase)?.get(address)?.country?.iso_code;
         }
       }
     }
-    const choose = target === 'global' && !isCountryCode(country);
-    const region = choose ? (selection === 'abroad' ? 'abroad' : 'ph')
-      : target === 'global' ? (country === 'PH' ? 'ph' : 'abroad') : target;
-    return { region, choose, currency: region === 'ph' ? 'PHP' : 'USD',
+    const region = target !== 'global' ? target
+      : isCountryCode(country) ? (country === 'PH' ? 'ph' : 'abroad')
+      : paypal ? 'abroad' : 'ph';
+    return { region, currency: region === 'ph' ? 'PHP' : 'USD',
       amount: region === 'ph' ? settings.amount : (settings.usdAmount ?? 299),
       original: region === 'ph' ? settings.originalAmount : settings.originalUsdAmount };
   }
 
-  async function siteActions(req, url) {
-    const market = await marketFor(req, url.searchParams.get('market'));
-    const provider = checkoutProvider(settings, market);
-    const available = provider || (market.choose && settings.mode !== 'off' && (settings.paypal || settings.paymongoEnabled !== false));
-    const href = '/?dialog=buy&amp;market=' + market.region;
+  async function siteActions(req) {
+    const market = await marketFor(req);
+    const available = checkoutProvider(settings, market);
+    const href = '/?dialog=buy';
     const nav = available
       ? `<a class="button button-primary nav-cta" href="${href}" data-site-dialog="buy">Buy a license</a>`
       : '<a class="button button-primary nav-cta" href="/download/windows">Download free trial</a>';
-    const buy = available ? `<a class="button button-primary price-cta" href="${href}" data-site-dialog="buy"><span>Buy a license</span>${provider ? ' ' + priceLabel(market) : ''}</a>` : '';
+    const buy = available ? `<a class="button button-primary price-cta" href="${href}" data-site-dialog="buy"><span>Buy a license</span> ${priceLabel(market)}</a>` : '';
     const testNote = available && settings.mode === 'test' ? '<p class="checkout-test-note">Test checkout</p>' : '';
     return { nav, buy, testNote };
   }
@@ -300,8 +306,9 @@ export function createApp(store, settings, { origin, issuer = { mode: 'off' }, s
         return replyDialog(res, 200, supportDialog());
       }
       if (req.method === 'POST' && path === '/api/dialogs/support') {
+        const respond = (status, message, fields, sent) => replyDialog(res, status, supportDialog(message, fields, sent), message);
         if (req.headers.origin && req.headers.origin !== origin) return reply(res, 403, 'Wrong origin');
-        if (!limitSupport(req)) return replyDialog(res, 429, supportDialog('Too many messages. Please try again shortly.'));
+        if (!limitSupport(req)) return respond(429, 'Too many messages. Please try again shortly.');
         if (!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type'] || '')) {
           return reply(res, 415, 'Unsupported content type');
         }
@@ -309,14 +316,14 @@ export function createApp(store, settings, { origin, issuer = { mode: 'off' }, s
         const fields = Object.fromEntries(['email', 'subject', 'message'].map(name => [name, input.get(name)?.trim() || '']));
         if (fields.email.length > 254 || !validEmail.test(fields.email) || !fields.subject || fields.subject.length > 120 ||
             !fields.message || fields.message.length > 2000) {
-          return replyDialog(res, 400, supportDialog('Enter your email, a subject, and a message of up to 2,000 characters.', fields));
+          return respond(400, 'Enter your email, a subject, and a message of up to 2,000 characters.', fields);
         }
         await store.addSupportMessage(fields);
-        return replyDialog(res, 200, supportDialog('Your message was sent to Islet Support.', {}, true));
+        return respond(200, 'Your message was sent to Islet Support.', {}, true);
       }
       if (read && (path === '/blog' || path === '/blog/')) {
         const template = await readFile(new URL('blog.html', root), 'utf8');
-        return reply(res, 200, req.method === 'HEAD' ? '' : template.replace('<!-- ISLET_NAV_CTA -->', (await siteActions(req, url)).nav), types['.html']);
+        return reply(res, 200, req.method === 'HEAD' ? '' : template.replace('<!-- ISLET_NAV_CTA -->', (await siteActions(req)).nav), types['.html']);
       }
       const adminPage = path === '/admn' || path === '/admn/';
       const exportTraffic = path === '/admn/traffic.csv';
@@ -356,9 +363,9 @@ export function createApp(store, settings, { origin, issuer = { mode: 'off' }, s
       if (read && (path === '/' || path === '/index.html')) {
         if (req.method === 'GET') await store.count('view').catch(() => logError('Could not record page view'));
         const template = await readFile(new URL('index.html', root), 'utf8');
-        const { nav, buy, testNote } = await siteActions(req, url);
+        const { nav, buy, testNote } = await siteActions(req);
         const html = template.replace('<!-- ISLET_BUY_LINK -->', buy).replace('<!-- ISLET_CHECKOUT_NOTE -->', testNote).replace('<!-- ISLET_NAV_CTA -->', nav)
-          .replace('<!-- ISLET_SUPPORT_CONTACT -->', contact);
+          .replace('<!-- ISLET_SUPPORT_FORM -->', supportForm({}, true)).replace('<!-- ISLET_SUPPORT_CONTACT -->', contact);
         return reply(res, 200, req.method === 'HEAD' ? '' : html, types['.html']);
       }
       if (read && path === '/download/windows') {
@@ -372,7 +379,7 @@ export function createApp(store, settings, { origin, issuer = { mode: 'off' }, s
         const message = status === 'returned'
           ? 'If you already paid, use the thank-you page to copy your key or contact Islet Support.'
           : status === 'canceled' ? 'You returned from checkout.' : '';
-        return replyDialog(res, 200, buyDialog(settings, await marketFor(req, url.searchParams.get('market')), message));
+        return replyDialog(res, 200, buyDialog(settings, await marketFor(req), message));
       }
       if (read && path === '/buy/thanks') {
         const reference = url.searchParams.get('order');
@@ -407,12 +414,17 @@ export function createApp(store, settings, { origin, issuer = { mode: 'off' }, s
           return reply(res, 415, 'Unsupported content type');
         }
         const fields = new URLSearchParams((await readBody(req, 4096)).toString('utf8'));
-        const market = await marketFor(req, fields.get('market'));
+        const market = await marketFor(req);
         if (checkoutProvider(settings, market) !== (usePayPal ? 'paypal' : 'paymongo')) {
           return reply(res, 400, 'This payment method is unavailable for your region. Reopen the buy page to continue.');
         }
+        const email = fields.get('email')?.trim() || '';
+        if (email && (email.length > 254 || !validEmail.test(email))) {
+          return usePayPal ? reply(res, 400, 'Enter a valid email address or leave this field blank.')
+            : replyDialog(res, 400, buyDialog(settings, market, '', undefined, true));
+        }
         const browser = browserToken(req, cookieName) || randomBytes(32).toString('hex');
-        const order = { id: randomUUID(), mode: settings.mode, amount: market.amount, currency: market.currency, market: market.region };
+        const order = { id: randomUUID(), mode: settings.mode, amount: market.amount, currency: market.currency, email };
         await store.createOrder(order, hash(browser));
         const cookie = `${cookieName}=${browser}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800` + (secureCookie ? '; Secure' : '');
         if (!usePayPal) {
@@ -497,7 +509,7 @@ async function run() {
   const { client, store } = await openDatabase();
   const server = createApp(store, settings, {
     origin, issuer, adminCredential, supportEmail: process.env.SUPPORT_EMAIL, trustProxy: process.env.TRUST_LOCAL_PROXY === '1',
-    trustCountryHeader: process.env.TRUST_COUNTRY_HEADER === '1'
+    trustCountryHeader: process.env.TRUST_COUNTRY_HEADER === '1', renderIngress: process.env.RENDER === 'true'
   });
   let timer;
   if (settings.mode !== 'off' && settings.emailEnabled) {
