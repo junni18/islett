@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Islet</title>
+<link rel="stylesheet" href="island.css?v=0.2.4">
+<link rel="stylesheet" href="preview.css?v=usage-dashboard">
+</head>
+<body>
+    <div class="scale"><div id="island" data-state="idle" data-itheme="dark" data-play="0">
+
+      <div class="layer on idle-controls" data-for="idle">
+        <button class="nb" id="i-launch" aria-label="Launcher" data-tooltip="Launcher" data-ico="grid" data-size="15"></button>
+        <button class="nb" id="i-search" aria-label="Search" data-tooltip="Search" data-ico="search" data-size="15"></button>
+        <button class="clock" aria-label="Open calendar" data-tooltip="Calendar"></button>
+        <button class="todo-count" id="todo-count" type="button" hidden></button>
+        <button class="nb" id="i-menu" aria-label="Open menu" aria-expanded="false" aria-controls="islet-menu" data-tooltip="Menu" data-ico="chevR" data-size="15"></button>
+      </div>
+
+      <button type="button" class="layer timer-pill" data-for="timer" aria-label="Open Focus Timer" style="width:168px;height:32px;padding:0 12px 0 6px;justify-content:space-between">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="var(--track)" stroke-width="3"/><circle class="ring" cx="12" cy="12" r="9" fill="none" stroke="var(--warn)" stroke-width="3" stroke-linecap="round" stroke-dasharray="56.5" transform="rotate(-90 12 12)"/></svg>
+        <span class="title">Timer</span><span class="warn t-time"></span>
+      </button>
+
+      <div class="layer media-compact" data-for="media" role="button" tabindex="0" aria-label="Open music controls">
+        <span class="art" data-ico="music" data-size="13"></span>
+        <span class="t-title"></span>
+        <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      </div>
+
+      <section class="layer media-panel" data-for="media-x" aria-label="Music controls">
+        <div class="media-track">
+          <span class="art" aria-hidden="true"><span data-ico="music" data-size="24"></span><img class="cover" alt="" hidden></span>
+          <div class="media-details"><span class="t-title"></span><span class="t-artist dim"></span></div>
+          <div class="media-actions"><button class="nb" id="media-collapse" aria-label="Collapse music controls" data-tooltip="Collapse music controls" data-ico="chevUp" data-size="15"></button><span id="media-state"></span></div>
+        </div>
+        <div class="media-timeline">
+          <progress id="bar" max="1" value="0" aria-label="Playback progress"></progress>
+          <div class="media-times"><span id="pos"></span><span id="len"></span></div>
+        </div>
+        <div class="media-controls">
+          <button class="ctl" id="prev" aria-label="Previous track"></button>
+          <button class="ctl" id="pp" aria-label="Pause"></button>
+          <button class="ctl" id="nxt" aria-label="Next track"></button>
+        </div>
+      </section>
+
+      <section class="layer notification" data-for="notif" aria-label="Islet notification">
+        <span class="notification-icon" data-ico="bell" data-size="19"></span>
+        <div class="notification-text" role="status"><strong id="n-title"></strong><span id="n-msg" class="dim"></span></div>
+        <button class="nb" id="dismiss-notification" aria-label="Dismiss notification" data-tooltip="Dismiss notification" data-ico="x" data-size="14"></button>
+      </section>
+
+      <div class="layer apps" data-for="dock" id="dock" role="group" tabindex="0" aria-label="Dock apps"></div>
+
+      <section class="layer utility-panel side-popup islet-menu" data-for="menu" id="islet-menu" tabindex="-1" aria-label="Islet menu">
+        <button class="islet-menu-item" type="button" id="menu-settings"><span data-ico="gear" data-size="17"></span>Settings</button>
+        <button class="islet-menu-item" type="button" id="menu-notes"><span data-ico="notes" data-size="17"></span>Notes</button>
+        <button class="islet-menu-item" type="button" id="menu-todo"><span data-ico="todo" data-size="17"></span>Todo</button>
+        <button class="islet-menu-item" type="button" id="menu-focus"><span data-ico="timer" data-size="17"></span>Focus Timer</button>
+      </section>
+
+      <section class="layer utility-panel dock-tool-panel" data-for="notes" aria-label="Notes">
+        <header class="settings-heading">
+          <h2><span class="dock-tool-icon" data-ico="notes" data-size="16"></span>Notes</h2>
+          <div class="tool-header-actions">
+            <button class="nb" type="button" id="new-note" aria-label="New note" data-tooltip="New note" data-ico="plus" data-size="17"></button>
+            <button class="nb utility-back" type="button" id="notes-back" aria-label="Back to menu" data-tooltip="Back to menu" data-ico="chevL" data-size="15"></button>
+          </div>
+        </header>
+        <div id="notes-overview">
+          <p class="dim" id="notes-list-status" role="status"></p>
+          <ul id="notes-list" aria-label="Saved notes"></ul>
+        </div>
+        <form id="notes-form" hidden>
+          <textarea id="notes-text" aria-label="Notes text" placeholder="Write a quick note…" maxlength="10000" spellcheck="true"></textarea>
+          <div class="dock-tool-footer"><span id="notes-status" class="dim" role="status"></span><button class="chip" type="submit" aria-keyshortcuts="Control+S" disabled>Save note</button></div>
+        </form>
+      </section>
+
+      <section class="layer utility-panel dock-tool-panel" data-for="todo" aria-label="Todo">
+        <header class="settings-heading">
+          <h2><span class="dock-tool-icon" data-ico="todo" data-size="16"></span>Todo</h2>
+          <div class="tool-header-actions">
+            <button class="chip" id="todo-sticky-open" type="button" aria-label="Open sticky window" hidden>Open</button>
+            <span class="todo-sticky-toggle"><button class="sw" id="todo-sticky-toggle" type="button" role="switch" aria-checked="false" aria-labelledby="todo-sticky-label" disabled></button><span id="todo-sticky-label">Sticky Notes</span></span>
+            <button class="nb utility-back" type="button" data-back-to-menu aria-label="Back to menu" data-ico="chevL" data-size="15"></button>
+          </div>
+        </header>
+        <form id="todo-form">
+          <input id="todo-text" aria-label="New task" placeholder="Add a task…" maxlength="180" required>
+          <button class="chip" type="submit">Add</button>
+        </form>
+        <ul id="todo-list" aria-label="Tasks"></ul>
+        <p class="dim" id="todo-status" role="status"></p>
+      </section>
+
+      <section class="layer utility-panel dock-tool-panel" data-for="focus" aria-label="Focus Timer">
+        <header class="settings-heading"><h2><span class="dock-tool-icon" data-ico="timer" data-size="16"></span>Focus Timer</h2><button class="nb utility-back" type="button" data-back-to-menu aria-label="Back to menu" data-ico="chevL" data-size="15"></button></header>
+        <form id="focus-form">
+          <div class="focus-display">
+            <span id="focus-caption" class="dim">Session length</span>
+            <span id="focus-duration" class="focus-readout" aria-hidden="true">25:00</span>
+            <span id="focus-remaining" class="focus-readout" role="timer" aria-label="Time remaining" hidden></span>
+            <progress id="focus-progress" max="1" value="0" aria-label="Focus session progress" hidden></progress>
+          </div>
+          <div class="focus-options">
+            <div class="focus-presets" role="group" aria-label="Duration presets">
+              <button class="chip" type="button" data-focus-preset="15" aria-pressed="false" aria-label="15 minutes">15</button>
+              <button class="chip" type="button" data-focus-preset="25" aria-pressed="true" aria-label="25 minutes">25</button>
+              <button class="chip" type="button" data-focus-preset="45" aria-pressed="false" aria-label="45 minutes">45</button>
+            </div>
+            <div class="focus-stepper" role="group" aria-label="Custom duration">
+              <button type="button" data-focus-step="-1" aria-label="Decrease by one minute" data-ico="minus" data-size="15"></button>
+              <input type="number" id="focus-minutes" min="1" max="180" value="25" required aria-label="Custom minutes">
+              <button type="button" data-focus-step="1" aria-label="Increase by one minute" data-ico="plus" data-size="15"></button>
+            </div>
+          </div>
+          <div class="focus-actions"><button class="chip" id="focus-toggle" type="submit">Start focus</button><button class="chip" id="focus-stop" type="button" hidden>Stop timer</button></div>
+          <p id="focus-status" class="dim" role="status"></p>
+        </form>
+      </section>
+
+      <div class="layer" data-for="wifi" style="width:320px;height:254px;padding:14px 16px;flex-direction:column;align-items:stretch;gap:6px">
+        <div style="display:flex;align-items:center;gap:10px"><span class="sri on" id="wtile" data-ico="wifi" data-size="16"></span><div style="flex:1;display:flex;flex-direction:column;line-height:1.25"><span style="font-size:14px;font-weight:600">Wi-Fi</span><span id="wsub" class="dim" role="status" style="font-size:11px"></span></div><button class="sw on" id="wsw" role="switch" aria-checked="true" aria-label="Wi-Fi"></button></div>
+        <div class="dim" style="font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-top:4px">Networks</div>
+        <div id="wlist"></div>
+        <div class="settings-buttons"><button class="chip connection-link" id="wifi-refresh">Refresh</button><button class="chip connection-link" id="wifi-windows">Windows settings</button></div>
+      </div>
+
+      <section class="layer utility-panel" data-for="wifi-join" aria-label="Join Wi-Fi network">
+        <header class="settings-heading"><h2 id="wifi-join-title"></h2><button class="nb" id="wifi-join-back" aria-label="Back to networks" data-ico="chevL" data-size="15"></button></header>
+        <form id="wifi-join-form" class="connection-form">
+          <label for="wifi-password">Network password</label>
+          <input id="wifi-password" type="password" maxlength="64" autocomplete="off" required>
+          <button class="chip" type="submit">Connect</button>
+        </form>
+        <p id="wifi-join-status" class="dim" role="status"></p>
+      </section>
+
+      <section class="layer utility-panel" data-for="bluetooth" aria-label="Bluetooth devices">
+        <header class="settings-heading"><h2>Bluetooth devices</h2><button class="nb utility-back" data-ico="chevL" data-size="15" aria-label="Back to settings"></button></header>
+        <div id="bt-list"></div>
+        <div class="settings-buttons"><button class="chip" id="bt-scan">Find nearby</button><button class="chip" id="bt-windows">Windows settings</button></div>
+        <p id="bt-status" class="dim" role="status"></p>
+      </section>
+
+      <section class="layer calendar" data-for="calendar" aria-label="Calendar">
+        <header class="calendar-header">
+          <h2><span id="calTitle"></span> <span id="calYear"></span></h2>
+          <div class="calendar-nav">
+            <button class="chip" id="calToday">Today</button>
+            <button class="nb" id="calPrev" aria-label="Previous month" data-tooltip="Previous month" data-ico="chevL" data-size="16"></button>
+            <button class="nb" id="calNext" aria-label="Next month" data-tooltip="Next month" data-ico="chevR" data-size="16"></button>
+          </div>
+        </header>
+        <div class="wd" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+        <div id="calGrid" role="group" aria-label="Days of the month"></div>
+        <div class="calendar-agenda" role="group" aria-label="Events for the selected date">
+          <div class="calendar-agenda-heading" aria-live="polite"><h3 id="calDay"></h3><span id="calCount"></span></div>
+          <div id="calList"></div>
+        </div>
+        <div class="calendar-editor">
+          <input id="evT" maxlength="200" type="text" placeholder="Add an event" aria-label="Event title" autocomplete="off">
+           <span class="event-time-picker"><select id="evHour" aria-label="Event hour"></select><span aria-hidden="true">:</span><select id="evMinute" aria-label="Event minute"></select><select id="evPeriod" aria-label="AM or PM"><option>AM</option><option>PM</option></select></span>
+          <button class="nb" id="evAlarm" aria-label="Reminder" data-tooltip="Set a reminder" aria-pressed="false" data-ico="alarm" data-size="16"></button>
+          <button class="nb" id="evAdd" aria-label="Add event" data-tooltip="Add event" data-ico="plus" data-size="16"></button>
+        </div>
+      </section>
+
+      <div class="layer" data-for="search" style="width:360px;flex-direction:column;align-items:stretch">
+        <div style="display:flex;align-items:center;gap:10px;height:52px;padding:0 20px;flex:none"><span class="dim" data-ico="search" data-size="16"></span><input id="q" type="text" placeholder="Search apps and actions" aria-label="Search" autocomplete="off" spellcheck="false"><span class="dim" style="font-size:11px">Esc</span></div>
+        <div id="sres" aria-label="Search results"></div>
+      </div>
+
+      <section class="layer settings-panel" data-for="settings" aria-label="Settings">
+        <header class="settings-heading"><h2>Settings</h2><div class="tool-header-actions"><button class="chip" id="advanced">Preferences</button><button class="nb utility-back" type="button" data-back-to-menu aria-label="Back to menu" data-ico="chevL" data-size="15"></button></div></header>
+        <div class="settings-group">
+          <div class="setting-row"><span><span data-ico="wifi" data-size="15"></span>Wi-Fi</span><div class="setting-actions"><button class="chip" id="wifi-details">Networks</button><button class="sw" id="settings-wifi" role="switch" aria-label="Wi-Fi" aria-checked="false"></button></div></div>
+          <div class="setting-row"><span><span data-ico="bluetooth" data-size="15"></span>Bluetooth</span><div class="setting-actions"><button class="chip" id="bluetooth-devices">Devices</button><button class="sw" id="settings-bluetooth" role="switch" aria-label="Bluetooth" aria-checked="false"></button></div></div>
+          <div class="setting-row settings-volume"><span><span data-ico="volume" data-size="15"></span>Volume</span><div id="volume-inline"></div></div>
+        </div>
+        <div class="settings-group">
+          <div class="setting-row"><span>Hide until pointer reaches top</span><button class="sw" id="settings-hide" role="switch" aria-label="Hide until pointer reaches top" aria-checked="false"></button></div>
+          <div class="setting-row"><span>Show running unpinned apps</span><button class="sw" id="settings-running" role="switch" aria-label="Show running unpinned apps" aria-checked="false"></button></div>
+        </div>
+        <div class="settings-group">
+          <div class="setting-row"><span id="dock-accent-label">Dock accent color</span>
+            <div class="dock-accent-choices" role="radiogroup" aria-labelledby="dock-accent-label">
+              <label><input type="radio" name="dockAccent" value="default" checked><span>Theme</span></label>
+              <label><input type="radio" name="dockAccent" value="sky"><span>Sky</span></label>
+              <label><input type="radio" name="dockAccent" value="amber"><span>Amber</span></label>
+              <label><input type="radio" name="dockAccent" value="rose"><span>Rose</span></label>
+            </div>
+          </div>
+          <label class="setting-row"><span>Time format</span><select id="settings-time-format"><option value="12">12-hour (AM/PM)</option><option value="24">24-hour</option></select></label>
+        </div>
+        <div class="settings-buttons"><button class="chip" data-t="dark">Dark</button><button class="chip" data-t="light">Light</button><button class="chip" data-t="neon">Neon</button></div>
+        <div class="settings-buttons"><button class="chip" id="manage-groq">Groq AI</button><button class="chip" id="manage-license">License</button><button class="chip" id="manage-usage">Usage</button></div>
+        <div id="settings-status" class="dim" role="status"></div>
+      </section>
+
+      <section class="layer utility-panel side-popup dock-context" data-for="dock-menu" id="dock-menu" tabindex="-1" aria-label="Dock app options">
+        <header class="settings-heading"><h2 id="dock-app-name"></h2><button class="nb" id="dock-menu-back" aria-label="Close Dock options" data-ico="x" data-size="13"></button></header>
+        <button class="islet-menu-item" type="button" id="dock-add" hidden><span data-ico="plus" data-size="15"></span>Add apps</button>
+        <button class="islet-menu-item" type="button" id="dock-pin" data-dock-app-action><span data-ico="pin" data-size="15"></span><span id="dock-pin-label"></span></button>
+        <button class="islet-menu-item" type="button" id="dock-icon" data-dock-app-action><span data-ico="image" data-size="15"></span>Import icon</button>
+        <button class="islet-menu-item" type="button" id="dock-reset" data-dock-app-action><span data-ico="reset" data-size="15"></span>Reset icon</button>
+        <p class="dim" data-dock-app-action>SVG, PNG or JPG · 256 KB max</p>
+        <div class="dim" id="dock-status" role="status"></div>
+      </section>
+
+      <section class="layer utility-panel" data-for="groq-settings" aria-label="Groq settings">
+        <header class="settings-heading"><h2>Groq AI</h2><button class="nb utility-back" data-ico="chevL" data-size="15" aria-label="Back to settings"></button></header>
+        <label for="groq-key">API key</label>
+        <input id="groq-key" type="password" placeholder="gsk_…" maxlength="256" autocomplete="off" spellcheck="false">
+        <div class="settings-buttons"><button class="chip" id="groq-save">Save key</button><button class="chip" id="groq-remove">Remove key</button></div>
+        <div id="groq-status" class="dim" role="status">Follow-ups include previous messages in this chat.</div>
+      </section>
+
+      <section class="layer utility-panel" data-for="answer" aria-label="Groq answer">
+        <header class="settings-heading"><h2>Groq answer</h2><button class="nb utility-back" id="answer-back" data-ico="chevL" data-size="15" aria-label="Back to search"></button></header>
+        <p id="ai-query" class="dim"></p>
+        <div id="ai-answer" role="status" tabindex="0"></div>
+        <div id="ai-notice" class="dim" role="status"></div>
+        <form id="ai-follow-up" class="settings-buttons">
+          <input id="ai-follow-up-text" type="text" maxlength="1500" placeholder="Ask a follow-up" aria-label="Ask a follow-up" required>
+          <button class="chip" id="ai-send" type="submit">Send</button>
+        </form>
+        <div class="ai-footer"><span id="ai-tokens" class="dim">0 / 50,000 tokens</span><button class="chip" id="ai-reset">New chat</button></div>
+      </section>
+
+      <section class="layer utility-panel" data-for="license" aria-label="License">
+        <header class="settings-heading"><h2 id="license-title">License</h2><button class="nb utility-back" id="license-back" data-ico="chevL" data-size="15" aria-label="Back to settings"></button></header>
+        <p id="license-intro" hidden>Activate Islet with your existing key, or buy a license for up to two Windows PCs.</p>
+        <label for="license-key">Activation key</label>
+        <input id="license-key" type="password" placeholder="ISLET-…" maxlength="2048" autocomplete="off" spellcheck="false">
+        <div class="license-actions"><button class="chip" id="license-activate">Activate</button><button class="chip" id="license-buy">Buy Islet</button></div>
+        <div id="license-status" class="dim" role="status"></div>
+        <label for="license-device">Device ID</label>
+        <div class="license-device-row"><input id="license-device" readonly spellcheck="false"><button class="chip" id="copy-device">Copy</button></div>
+        <button class="chip" id="license-exit" type="button">Exit</button>
+      </section>
+
+      <section class="layer utility-panel" data-for="usage" aria-label="Resource usage">
+        <header class="settings-heading"><h2>Resource usage</h2><button class="nb utility-back" data-ico="chevL" data-size="15" aria-label="Back to settings"></button></header>
+        <dl id="usage-readout">
+          <div><dt>CPU</dt><dd id="usage-cpu">—</dd></div>
+          <div><dt id="usage-memory-label">Memory</dt><dd id="usage-memory">—</dd></div>
+          <div><dt>Processes</dt><dd id="usage-processes">—</dd></div>
+        </dl>
+        <p class="dim" id="usage-details">Sampling app processes…</p>
+      </section>
+
+      <section class="layer preferences" data-for="preferences" aria-label="Preferences">
+        <header class="preferences-heading"><button class="nb" id="preferences-back" aria-label="Back to settings" data-ico="chevL" data-size="16"></button><h2>Preferences</h2></header>
+        <form id="preferences">
+          <fieldset class="preferences-shortcuts">
+            <legend>Keyboard shortcuts</legend>
+            <label>Launcher <input name="launcher" required maxlength="80"></label>
+            <label>Search <input name="search" required maxlength="80"></label>
+            <label>Calendar <input name="calendar" required maxlength="80"></label>
+          </fieldset>
+          <fieldset class="preferences-window">
+            <legend>Window</legend>
+            <label class="preferences-display">Islet display <select name="displayMode"></select></label>
+            <label>Top offset <span><input type="number" name="offset" min="0" max="48" required> px</span></label>
+            <label>Launch at Windows sign-in <input type="checkbox" name="autostart"></label>
+          </fieldset>
+          <fieldset class="preferences-pins">
+            <legend>Pinned apps <span id="pin-count"></span></legend>
+            <input type="search" id="pin-filter" placeholder="Find an app" aria-label="Find an app to pin">
+            <div id="pin-list"></div>
+          </fieldset>
+          <footer class="preferences-footer"><span id="preferences-status" class="dim" role="status"></span><button class="chip" type="submit">Save changes</button></footer>
+        </form>
+      </section>
+
+      <div class="layer" data-for="volume" id="volume-popup" style="width:350px;height:56px;padding:0 12px;flex-direction:column;align-items:stretch;justify-content:center">
+        <div class="volume-controls" id="volume-controls">
+          <button class="mute" id="mute" aria-label="Mute"></button>
+          <button class="nb volume-step" id="vol-down" data-tooltip="Volume down" aria-label="Decrease volume by 5" data-ico="minus" data-size="14"></button>
+          <input type="range" id="vol" min="0" max="100" value="64" aria-label="Volume">
+          <button class="nb volume-step" id="vol-up" data-tooltip="Volume up" aria-label="Increase volume by 5" data-ico="plus" data-size="14"></button>
+          <label class="volume-percentage"><input id="vol-edit" type="text" inputmode="numeric" maxlength="3" value="64" aria-label="Volume percentage"><span aria-hidden="true">%</span></label>
+          <output id="volnum" for="vol"></output>
+        </div>
+        
+      </div>
+
+    </div></div>
+    <div id="island-tooltip" role="tooltip" hidden><span id="tooltip-label"></span><span id="tooltip-detail"></span></div>
+    <div class="preview-toolbar" role="group" aria-label="Demo shortcuts">
+      <button type="button" data-demo-panel="dock" aria-pressed="false">Dock</button>
+      <button type="button" data-demo-panel="search" aria-pressed="false">Search</button>
+      <button type="button" data-demo-panel="todo" aria-pressed="false">Todo</button>
+      <button type="button" data-demo-panel="usage" aria-pressed="false">Usage</button>
+    </div>
+<script src="vendor/lucide.min.js?v=0.2.4"></script>
+<script src="icons.js?v=0.2.4"></script>
+<script src="bridge.js?v=usage-dashboard"></script>
+<script src="dock-icons.js?v=0.2.4"></script>
+<script src="todo.js?v=0.2.4"></script>
+<script src="island.js?v=usage-dashboard-2"></script>
+<script src="tooltips.js?v=0.2.4"></script>
+<script src="preview.js?v=usage-dashboard-2"></script>
+</body>
+</html>
+
+
+
+

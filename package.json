@@ -1,0 +1,19 @@
+{
+  "name": "islet-aapanel",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "stats": "node --env-file-if-exists=.env admin.mjs stats",
+    "orders": "node --env-file-if-exists=.env admin.mjs orders"
+  },
+  "dependencies": {
+    "maxmind": "5.1.0",
+    "mysql2": "3.26.0",
+    "nodemailer": "10.6.2"
+  }
+}

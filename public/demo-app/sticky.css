@@ -1,0 +1,11 @@
+.sticky-window{height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);border:1px solid var(--track);font-size:13px}
+.sticky-window header{display:flex;align-items:center;flex:none;gap:4px;min-height:52px;padding-inline:12px;border-bottom:1px solid var(--track);user-select:none;-webkit-app-region:drag}
+.sticky-window header .dock-tool-icon svg{pointer-events:none}
+.sticky-window h1{flex:1;margin:0;font-size:15px}
+.sticky-window .nb,.sticky-window .sw{-webkit-app-region:no-drag}
+.sticky-window .nb{width:30px;height:30px;color:var(--dim)}
+.sticky-window .nb:hover{color:var(--fg)}
+.sticky-window main{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scroll-padding:8px}
+.sticky-editor{display:grid;gap:8px;padding:10px 12px}
+.sticky-editor #todo-list{max-height:none;overflow:visible}
+.sticky-editor #todo-status{margin:0}

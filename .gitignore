@@ -1,0 +1,11 @@
+/.env
+/.env.*
+!/.env.example
+/node_modules/
+/installer/*
+!/installer/Islet_0.2.4_x64-setup.exe
+*.pem
+!/public.pem
+!/legacy-public.pem
+*.pfx
+*.p12
