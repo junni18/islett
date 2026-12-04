@@ -509,9 +509,28 @@ async function run() {
   });
 }
 
+function mongoStartupProblem(error) {
+  const known = {
+    ECONNREFUSED: 'connection refused', ECONNRESET: 'connection reset', ETIMEDOUT: 'connection timed out',
+    ENOTFOUND: 'hostname did not resolve', EAI_AGAIN: 'DNS lookup timed out', EHOSTUNREACH: 'network unreachable',
+    MongoNetworkTimeoutError: 'connection timed out', ERR_TLS_CERT_ALTNAME_INVALID: 'TLS hostname mismatch',
+    UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'TLS certificate not trusted', CERT_HAS_EXPIRED: 'TLS certificate expired',
+    18: 'authentication failed'
+  };
+  const nodes = Array.from(error.reason?.servers?.values() || [], server => server.error);
+  const details = new Set();
+  for (const cause of [error, ...nodes]) {
+    for (const candidate of [cause, cause?.cause, cause?.cause?.cause]) {
+      const tag = candidate?.code || candidate?.name;
+      if (Object.hasOwn(known, tag)) details.add(known[tag]);
+    }
+  }
+  return `MongoDB startup failed (${error.name}${error.code ? ' ' + error.code : ''})${details.size ? ': ' + [...details].join(', ') : ''}`;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   run().catch(error => {
-    const problem = error.name?.startsWith('Mongo') ? `MongoDB startup failed (${error.code || error.name})` : error.code || error.message;
+    const problem = error.name?.startsWith('Mongo') ? mongoStartupProblem(error) : error.code || error.message;
     console.error(error.path ? `${error.code}: ${error.syscall} ${error.path}` : problem);
     process.exitCode = 1;
   });
