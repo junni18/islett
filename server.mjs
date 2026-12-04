@@ -202,7 +202,7 @@ function rateLimit(trustProxy, perClient, overall) {
   };
 }
 
-export function createApp(store, settings, { origin, issuer = { mode: 'off' }, supportEmail, adminCredential, trustProxy = false,
+export function createApp(store, settings, { origin, renderOrigin, issuer = { mode: 'off' }, supportEmail, adminCredential, trustProxy = false,
   trustCountryHeader = false, renderIngress = false, fetchImpl = fetch, logError = console.error }) {
   const contact = supportEmail && validEmail.test(supportEmail)
     ? `<p class="support-contact"><a href="mailto:${encodeURIComponent(supportEmail).replace('%40', '@')}">Email Islet support</a></p>`
@@ -212,6 +212,7 @@ export function createApp(store, settings, { origin, issuer = { mode: 'off' }, s
   const limitLicense = rateLimit(trustProxy, 120, 1500);
   const limitSupport = rateLimit(trustProxy, 3, 60);
   const pendingTrafficResets = new Map();
+  const publicOrigins = new Set(renderOrigin ? [origin, renderOrigin] : [origin]);
   const secureCookie = origin.startsWith('https://');
   const cookieName = secureCookie ? '__Host-islet-checkout' : 'islet-checkout';
   const paypal = createPayPal(settings, fetchImpl);
@@ -307,7 +308,7 @@ export function createApp(store, settings, { origin, issuer = { mode: 'off' }, s
       }
       if (req.method === 'POST' && path === '/api/dialogs/support') {
         const respond = (status, message, fields, sent) => replyDialog(res, status, supportDialog(message, fields, sent), message);
-        if (req.headers.origin && req.headers.origin !== origin) return reply(res, 403, 'Wrong origin');
+        if (req.headers.origin && !publicOrigins.has(req.headers.origin)) return reply(res, 403, 'Wrong origin');
         if (!limitSupport(req)) return respond(429, 'Too many messages. Please try again shortly.');
         if (!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type'] || '')) {
           return reply(res, 415, 'Unsupported content type');
@@ -408,7 +409,8 @@ export function createApp(store, settings, { origin, issuer = { mode: 'off' }, s
         if (settings.mode === 'off') return reply(res, 503, 'Online checkout is currently unavailable.');
         const usePayPal = path.endsWith('/paypal');
         if (usePayPal ? !paypal : settings.paymongoEnabled === false) return reply(res, 503, 'Payment method unavailable.');
-        if (req.headers.origin && req.headers.origin !== origin) return reply(res, 403, 'Wrong origin');
+        const checkoutOrigin = req.headers.origin || origin;
+        if (!publicOrigins.has(checkoutOrigin)) return reply(res, 403, 'Wrong origin');
         if (!limitCheckout(req)) return reply(res, 429, 'Too many checkout attempts. Try again shortly.');
         if (!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type'] || '')) {
           return reply(res, 415, 'Unsupported content type');
@@ -433,7 +435,7 @@ export function createApp(store, settings, { origin, issuer = { mode: 'off' }, s
           res.setHeader('Referrer-Policy', 'no-referrer');
           return replyDialog(res, 200, buyDialog(settings, market, '', { ...qr, orderId: order.id }));
         }
-        const session = await paypal.start(order, origin);
+        const session = await paypal.start(order, checkoutOrigin);
         await store.attachSession(order.id, session.id);
         res.writeHead(303, { Location: session.url, 'Set-Cookie': cookie, 'Cache-Control': 'no-store' });
         return res.end();
@@ -501,15 +503,17 @@ async function run() {
   const settings = checkoutSettings(process.env);
   const issuer = licenseSettings(process.env, settings.mode);
   const adminCredential = adminSettings(process.env);
-  const host = process.env.HOST || (process.env.RENDER === 'true' ? '0.0.0.0' : '127.0.0.1');
+  const renderIngress = process.env.RENDER === 'true';
+  const host = process.env.HOST || (renderIngress ? '0.0.0.0' : '127.0.0.1');
   const port = Number(process.env.PORT || 3100);
-  const origin = new URL(process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${port}`).origin;
+  const renderOrigin = renderIngress && process.env.RENDER_EXTERNAL_URL ? new URL(process.env.RENDER_EXTERNAL_URL).origin : undefined;
+  const origin = new URL(process.env.PUBLIC_ORIGIN || renderOrigin || `http://127.0.0.1:${port}`).origin;
   if (issuer.mode === 'live' && !origin.startsWith('https://')) throw new Error('Live licensing requires an HTTPS PUBLIC_ORIGIN');
   await stat(fileURLToPath(installer));
   const { client, store } = await openDatabase();
   const server = createApp(store, settings, {
-    origin, issuer, adminCredential, supportEmail: process.env.SUPPORT_EMAIL, trustProxy: process.env.TRUST_LOCAL_PROXY === '1',
-    trustCountryHeader: process.env.TRUST_COUNTRY_HEADER === '1', renderIngress: process.env.RENDER === 'true'
+    origin, renderOrigin, issuer, adminCredential, supportEmail: process.env.SUPPORT_EMAIL, trustProxy: process.env.TRUST_LOCAL_PROXY === '1',
+    trustCountryHeader: process.env.TRUST_COUNTRY_HEADER === '1', renderIngress
   });
   let timer;
   if (settings.mode !== 'off' && settings.emailEnabled) {
