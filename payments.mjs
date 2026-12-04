@@ -117,9 +117,19 @@ export async function startQrCheckout(settings, order, recordIntent, fetchImpl =
   if (!/^pm_[a-z0-9_]{1,123}$/i.test(method?.id || '')) throw new Error('Invalid PayMongo payment method');
   const expires = Date.now() + qrLifetime * 1000;
   const attached = await create(`payment_intents/${intent.id}/attach`, settings.publicKey, { payment_method: method.id, client_key: clientKey });
-  const image = attached?.attributes?.next_action?.code?.image_url;
+  const attributes = attached?.attributes;
+  if (attached?.id !== intent.id || attributes?.status !== 'awaiting_next_action') throw new Error('Invalid PayMongo QR checkout');
+  const action = attributes.next_action;
+  if (settings.mode === 'test') {
+    const url = URL.parse(action?.code?.test_url ?? action?.test_url ?? attributes.test_url ?? '');
+    const trusted = url?.origin === 'https://paymongo.com' ||
+      (url?.protocol === 'https:' && !url.port && url.hostname.endsWith('.paymongo.com'));
+    const testUrl = trusted && !url.username && !url.password ? url.href : null;
+    return { testUrl, expires };
+  }
+  const image = action?.code?.image_url;
   const source = typeof image === 'string' && image.startsWith('iVBORw0KGgo') ? 'data:image/png;base64,' + image : image;
-  if (attached?.id !== intent.id || attached.attributes?.status !== 'awaiting_next_action' || typeof source !== 'string' ||
+  if (typeof source !== 'string' ||
       source.length > 350000 || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(source)) throw new Error('Invalid PayMongo QR image');
   return { image: source, expires };
 }

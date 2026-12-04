@@ -91,20 +91,25 @@ function buyDialog(settings, market, message = '', qr) {
     </div>
     ${settings.mode === 'test' ? '<p class="checkout-test"><strong>Test checkout</strong> · Test licenses only</p>' : ''}
     ${qr ? qrContent(qr, settings.mode) : provider ? `<form class="payment-form" method="post" action="/api/checkout${provider === 'paypal' ? '/paypal' : ''}"${provider === 'paymongo' ? ' data-dialog-submit' : ''}>
-      ${field}<button class="button button-primary" type="submit">${provider === 'paypal' ? 'Pay with PayPal' : 'Generate QR Ph code'}</button>
-      ${provider === 'paymongo' ? '<p>Scan the code with a participating bank or e-wallet app.</p>' : ''}
+      ${field}<button class="button button-primary" type="submit">${provider === 'paypal' ? 'Pay with PayPal' : settings.mode === 'test' ? 'Start QR Ph test' : 'Generate QR Ph code'}</button>
+      ${provider === 'paymongo' && settings.mode === 'live' ? '<p>Scan the code with a participating bank or e-wallet app.</p>' : ''}
     </form>` : '<p class="notice" role="status">Checkout is currently unavailable in your region.</p>'}`;
   return `
-    <header class="purchase-header"><img src="/assets/islet-icon.png" width="48" height="48" alt=""><h1>${qr ? 'Scan to pay' : 'Buy Islet'}</h1></header>
+    <header class="purchase-header"><img src="/assets/islet-icon.png" width="48" height="48" alt=""><h1>${qr ? settings.mode === 'test' ? 'Test payment' : 'Scan to pay' : 'Buy Islet'}</h1></header>
     ${message ? '<p class="notice" role="status">' + escapeHtml(message) + '</p>' : ''}${form}
     <footer class="purchase-footer"><a href="/#support">License support</a><a href="https://db-ip.com">IP geolocation by DB-IP</a></footer>`;
 }
 
 function qrContent(qr, mode) {
   const thanks = `/buy/thanks?order=${qr.orderId}`;
+  const payment = mode === 'test'
+    ? qr.testUrl
+      ? `<a class="button button-primary" data-qr-action href="${escapeHtml(qr.testUrl)}" target="_blank" rel="noopener noreferrer">Open PayMongo simulator</a>`
+      : '<p>PayMongo did not return a simulator link for this order.</p>'
+    : `<p>Open your banking or e-wallet app, scan the QR, and confirm the amount shown above.</p>
+       <img class="payment-qr" data-qr-action src="${qr.image}" alt="QR Ph payment code for your Islet order" width="224" height="224">`;
   return `<section class="qr-checkout" data-qr-expires="${qr.expires}" data-qr-thanks="${thanks}">
-    <p>${mode === 'test' ? 'Sandbox only. Use PayMongo’s test tools to simulate a payment.' : 'Open your banking or e-wallet app, scan the QR, and confirm the amount shown above.'}</p>
-    <img class="payment-qr" src="${qr.image}" alt="QR Ph payment code for your Islet order" width="224" height="224">
+    ${payment}
     <p role="status" class="qr-status">Waiting for payment confirmation</p>
     <a href="${thanks}">Check payment status</a>
     <a href="/?dialog=buy&amp;market=ph" data-site-dialog="buy" data-qr-restart hidden>Back to checkout</a>

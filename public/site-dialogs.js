@@ -115,13 +115,14 @@ function watchQr(container) {
   const statusUrl = new URL(thanks);
   statusUrl.searchParams.set('status', '1');
   const status = qr.querySelector('.qr-status');
-  const image = qr.querySelector('.payment-qr');
+  const action = qr.querySelector('[data-qr-action]');
+  const restart = qr.querySelector('[data-qr-restart]');
   async function check() {
     if (!qr.isConnected) return;
-    if (Date.now() >= deadline && !image.hidden) {
-      image.hidden = true;
-      status.textContent = 'This code expired. If you already paid, check your payment status before trying again.';
-      qr.querySelector('[data-qr-restart]').hidden = false;
+    if (Date.now() >= deadline && restart.hidden) {
+      if (action) action.hidden = true;
+      status.textContent = 'This payment session expired. Check your payment status before trying again.';
+      restart.hidden = false;
     }
     if (!dialog?.contains(qr) || dialog.open) {
       try {

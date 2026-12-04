@@ -64,11 +64,10 @@ body:has(.site-dialog[open]) { overflow: hidden; }
 }
 .site-dialog-close:hover { border-color: var(--muted); }
 .site-dialog-body > .notice:first-child { margin: 36px 0 0; }
-.qr-checkout a { color: var(--icon); text-decoration: underline; text-underline-offset: 3px; }
+.qr-checkout a:not(.button) { color: var(--icon); text-decoration: underline; text-underline-offset: 3px; padding: 8px 2px; }
 .purchase-card .payment-form p { margin: 0; font-size: .79rem; text-align: center; }
 .purchase-card button:disabled { opacity: .65; cursor: wait; }
 .qr-checkout { display: grid; justify-items: center; gap: 9px; margin-top: 16px; text-align: center; font-size: .85rem; }
 .payment-qr { display: block; width: min(100%, 224px); height: auto; aspect-ratio: 1; padding: 8px; background: white; border: 1px solid var(--line); border-radius: 12px; }
-.payment-qr[hidden] { display: none; }
+.qr-checkout [hidden] { display: none; }
 .qr-status { color: var(--muted); }
-.qr-checkout a { padding: 8px 2px; }
