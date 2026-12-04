@@ -1,236 +1,219 @@
-import { readFile } from 'node:fs/promises';
-import mysql from 'mysql2/promise';
+import { randomUUID } from 'node:crypto';
+import { MongoClient } from 'mongodb';
 import { hash, newLicenseKey, signDeviceLicense } from './licenses.mjs';
 
+const calendar = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' });
+const hex = bytes => bytes.toString('hex');
+const trafficFields = { _id: 0, day: '$_id', page_views: { $ifNull: ['$page_views', 0] },
+  download_requests: { $ifNull: ['$download_requests', 0] } };
+
 export async function openDatabase(env = process.env) {
-  for (const key of ['DB_NAME', 'DB_USER', 'DB_PASSWORD']) {
-    if (!env[key]) throw new Error(`Set ${key} in .env`);
-  }
-  const pool = mysql.createPool({
-    host: env.DB_HOST || '127.0.0.1', port: Number(env.DB_PORT || 3306),
-    user: env.DB_USER, password: env.DB_PASSWORD, database: env.DB_NAME,
-    timezone: 'Z', dateStrings: true, connectionLimit: 8
-  });
+  const uri = env.MONGODB_URI;
+  if (!uri) throw new Error('Set MONGODB_URI in the environment');
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000 });
   try {
-    const schema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
-    for (const statement of schema.split(';').filter(text => text.trim())) await pool.query(statement);
-    return pool;
+    await client.connect();
+    const db = client.db(env.MONGODB_DB || 'islet');
+    const hello = await db.command({ hello: 1 });
+    if (!hello.setName && hello.msg !== 'isdbgrid') {
+      throw new Error('Islet requires a MongoDB replica set or Atlas cluster');
+    }
+    await Promise.all([
+      db.createCollection('islet_daily_traffic').catch(error => { if (error.code !== 48) throw error; }),
+      db.collection('islet_orders').createIndexes([
+        { key: { session_id: 1 }, unique: true, partialFilterExpression: { session_id: { $type: 'string' } } },
+        { key: { payment_id: 1 }, unique: true, partialFilterExpression: { payment_id: { $type: 'string' } } },
+        { key: { created_at: -1 } },
+        { key: { mode: 1, 'mail.status': 1, 'mail.next_attempt_at': 1 } }
+      ]),
+      db.collection('islet_licenses').createIndex({ order_id: 1 }, {
+        unique: true, partialFilterExpression: { order_id: { $type: 'string' } }
+      }),
+      db.collection('islet_support_messages').createIndex({ created_at: -1, _id: -1 })
+    ]);
+    return { client, db, store: createStore(db, client) };
   } catch (error) {
-    await pool.end();
+    await client.close();
     throw error;
   }
 }
 
-export function createStore(pool) {
+export function createStore(db, client) {
+  const traffic = db.collection('islet_daily_traffic');
+  const orders = db.collection('islet_orders');
+  const licenses = db.collection('islet_licenses');
+  const messages = db.collection('islet_support_messages');
+
+  async function trafficStats() {
+    const [totals, days] = await Promise.all([
+      traffic.aggregate([{ $group: { _id: null, views: { $sum: '$page_views' }, downloads: { $sum: '$download_requests' } } },
+        { $project: { _id: 0 } }]).next(),
+      traffic.aggregate([{ $sort: { _id: -1 } }, { $limit: 30 }, { $project: trafficFields }]).toArray()
+    ]);
+    return { totals: totals || { views: 0, downloads: 0 }, days };
+  }
+
+  function recentOrders() {
+    return orders.aggregate([
+      { $sort: { created_at: -1, _id: -1 } }, { $limit: 30 },
+      { $lookup: { from: 'islet_licenses', localField: '_id', foreignField: 'order_id', as: 'license' } },
+      { $set: { license: { $first: '$license' } } },
+      { $project: {
+        _id: 0, id: '$_id', mode: 1, email: 1, amount: 1, currency: 1, created_at: 1, paid_at: 1, session_id: 1,
+        email_status: '$mail.status', attempts: '$mail.attempts', last_error: '$mail.last_error',
+        bound_device: { $arrayElemAt: ['$license.devices', 0] },
+        device_id: { $ifNull: [{ $arrayElemAt: ['$license.devices', 0] }, '$device_id'] },
+        revoked_at: '$license.revoked_at', online_order: '$license.order_id',
+        device_count: { $size: { $ifNull: ['$license.devices', []] } }
+      } }
+    ]).toArray();
+  }
+
   return {
+    trafficStats,
+    recentOrders,
     async report() {
-      const [[totals], [days], [sales], [orders], [messages]] = await Promise.all([
-        pool.query(`SELECT COALESCE(SUM(page_views),0) AS views,
-          COALESCE(SUM(download_requests),0) AS downloads FROM islet_daily_traffic`),
-        pool.query('SELECT day, page_views, download_requests FROM islet_daily_traffic ORDER BY day DESC LIMIT 30'),
-        pool.query(`SELECT mode, currency, COUNT(payment_id) AS paid,
-          COALESCE(SUM(CASE WHEN payment_id IS NOT NULL THEN amount ELSE 0 END),0) AS gross
-          FROM islet_orders GROUP BY mode, currency`),
-        pool.query(`SELECT o.id, o.mode, o.email, o.amount, o.currency, o.created_at, o.paid_at, o.session_id,
-          m.status AS email_status, m.attempts, l.device_id AS bound_device, l.revoked_at, l.order_id AS online_order,
-          (SELECT COUNT(*) FROM islet_license_devices d WHERE d.key_hash = l.key_hash) AS device_count
-          FROM islet_orders o LEFT JOIN islet_license_mail m ON m.order_id = o.id
-          LEFT JOIN islet_online_licenses l ON l.order_id = o.id
-          ORDER BY o.created_at DESC LIMIT 30`),
-        pool.query('SELECT id, email, subject, message, created_at FROM islet_support_messages ORDER BY id DESC LIMIT 30')
+      const [stats, sales, recent, support] = await Promise.all([
+        trafficStats(),
+        orders.aggregate([
+          { $match: { payment_id: { $type: 'string' } } },
+          { $group: { _id: { mode: '$mode', currency: '$currency' }, paid: { $sum: 1 }, gross: { $sum: '$amount' } } },
+          { $project: { _id: 0, mode: '$_id.mode', currency: '$_id.currency', paid: 1, gross: 1 } },
+          { $sort: { mode: 1, currency: 1 } }
+        ]).toArray(),
+        recentOrders(),
+        messages.find({}, { projection: { _id: 0, email: 1, subject: 1, message: 1, created_at: 1 } })
+          .sort({ created_at: -1, _id: -1 }).limit(30).toArray()
       ]);
-      return { totals: totals[0], days, sales, orders, messages };
+      return { ...stats, sales, orders: recent, messages: support };
     },
     async addSupportMessage({ email, subject, message }) {
-      await pool.execute('INSERT INTO islet_support_messages (email, subject, message, created_at) VALUES (?, ?, ?, UTC_TIMESTAMP(3))',
-        [email, subject, message]);
+      await messages.insertOne({ email, subject, message, created_at: new Date() });
     },
     async count(kind) {
       const column = kind === 'view' ? 'page_views' : 'download_requests';
-      const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
-      await pool.execute(
-        `INSERT INTO islet_daily_traffic (day, ${column}) VALUES (?, 1)
-         ON DUPLICATE KEY UPDATE ${column} = ${column} + 1`,
-        [day]
-      );
+      await traffic.updateOne({ _id: calendar.format(new Date()) }, { $inc: { [column]: 1 } }, { upsert: true });
     },
-    async exportTraffic() {
-      const [rows] = await pool.query('SELECT day, page_views, download_requests FROM islet_daily_traffic ORDER BY day');
-      return rows;
+    exportTraffic() {
+      return traffic.aggregate([{ $sort: { _id: 1 } }, { $project: trafficFields }]).toArray();
     },
     async resetTraffic({ scope, from, to }) {
-      const deleteTraffic = 'DELETE FROM islet_daily_traffic';
-      if (scope === 'all') {
-        const [result] = await pool.execute(deleteTraffic);
-        return result.affectedRows;
-      }
-      if (scope !== 'range' || !from || !to) throw new Error('Invalid traffic reset scope');
-      const [result] = await pool.execute(`${deleteTraffic} WHERE day BETWEEN ? AND ?`, [from, to]);
-      return result.affectedRows;
+      if (scope !== 'all' && (scope !== 'range' || !from || !to)) throw new Error('Invalid traffic reset scope');
+      const result = await traffic.deleteMany(scope === 'all' ? {} : { _id: { $gte: from, $lte: to } });
+      return result.deletedCount;
     },
     async createOrder(order, browserHash) {
-      const db = await pool.getConnection();
-      try {
-        await db.beginTransaction();
-        await db.execute(
-          "INSERT INTO islet_orders (id, mode, email, device_id, amount, currency, created_at) VALUES (?, ?, ?, '', ?, ?, UTC_TIMESTAMP(3))",
-          [order.id, order.mode, order.email || '', order.amount, order.currency]
-        );
-        await db.execute('INSERT INTO islet_checkout_access (order_id, browser_hash) VALUES (?, ?)', [order.id, browserHash]);
-        await db.commit();
-      } catch (error) {
-        await db.rollback();
-        throw error;
-      } finally {
-        db.release();
-      }
+      const { id, mode, email, amount, currency } = order;
+      await orders.insertOne({ _id: id, mode, email: email || '', amount, currency, device_id: '',
+        browser_hash: hex(browserHash), created_at: new Date() });
     },
-    async checkoutStatus(id, browserHash) {
-      const [[order]] = await pool.execute(
-        `SELECT o.id, o.session_id, o.amount, o.currency, o.license_key, o.mode, m.status AS email_status FROM islet_orders o
-         JOIN islet_checkout_access a ON a.order_id = o.id LEFT JOIN islet_license_mail m ON m.order_id = o.id
-         WHERE o.id = ? AND a.browser_hash = ?`, [id, browserHash]);
-      return order;
+    checkoutStatus(id, browserHash) {
+      return orders.aggregate([
+        { $match: { _id: id, browser_hash: hex(browserHash) } },
+        { $project: { _id: 0, id: '$_id', session_id: 1, amount: 1, currency: 1, license_key: 1, mode: 1, email_status: '$mail.status' } }
+      ]).next();
     },
     async orderBySession(sessionId, mode) {
-      const [[order]] = await pool.execute(
-        'SELECT id, session_id, amount, currency, license_key FROM islet_orders WHERE session_id = ? AND mode = ?',
-        [sessionId, mode]);
-      return order;
+      const order = await orders.findOne({ session_id: sessionId, mode },
+        { projection: { session_id: 1, amount: 1, currency: 1, license_key: 1 } });
+      return order && { ...order, id: order._id };
     },
     async attachSession(orderId, sessionId) {
-      const [result] = await pool.execute(
-        'UPDATE islet_orders SET session_id = ? WHERE id = ? AND (session_id IS NULL OR session_id = ?)',
-        [sessionId, orderId, sessionId]
-      );
-      if (!result.affectedRows) throw new Error('Checkout session does not match the order');
+      const result = await orders.updateOne({ _id: orderId, session_id: { $in: [null, sessionId] } }, { $set: { session_id: sessionId } });
+      if (!result.matchedCount) throw new Error('Checkout session does not match the order');
     },
     async fulfill(paid, issuer, mail) {
-      const db = await pool.getConnection();
       try {
-        await db.beginTransaction();
-        const [[order]] = await db.execute('SELECT * FROM islet_orders WHERE id = ? FOR UPDATE', [paid.orderId]);
-        if (!order || order.mode !== paid.mode) {
-          await db.commit();
-          return 'unknown';
-        }
-        if ((order.session_id && order.session_id !== paid.sessionId) ||
-            (order.payment_id && order.payment_id !== paid.paymentId) ||
-            order.amount !== paid.amount || order.currency !== paid.currency) {
-          await db.commit();
-          return 'mismatch';
-        }
-        if (order.payment_id) {
-          await db.commit();
-          return 'already-fulfilled';
-        }
-        const license = order.device_id ? signDeviceLicense(issuer.key, order.device_id) : newLicenseKey();
-        if (!order.device_id) {
-          await db.execute('INSERT INTO islet_online_licenses (key_hash, mode, order_id) VALUES (?, ?, ?)',
-            [hash(license), order.mode, order.id]);
-        }
-        const email = order.email || paid.email || '';
-        await db.execute(
-          'UPDATE islet_orders SET session_id = ?, payment_id = ?, license_key = ?, email = ?, paid_at = UTC_TIMESTAMP(3) WHERE id = ?',
-          [paid.sessionId, paid.paymentId, license, email, order.id]
-        );
-        const recipient = mail.testRecipient || email;
-        if (mail.emailEnabled && recipient) {
-          await db.execute('INSERT INTO islet_license_mail (order_id, sender, recipient, next_attempt_at) VALUES (?, ?, ?, UTC_TIMESTAMP(3))',
-            [order.id, mail.from, recipient]);
-        }
-        await db.commit();
-        return 'fulfilled';
+        return await client.withSession(session => session.withTransaction(async () => {
+          const order = await orders.findOne({ _id: paid.orderId }, { session });
+          if (!order || order.mode !== paid.mode) return 'unknown';
+          if ((order.session_id && order.session_id !== paid.sessionId) ||
+              (order.payment_id && order.payment_id !== paid.paymentId) ||
+              order.amount !== paid.amount || order.currency !== paid.currency) return 'mismatch';
+          if (order.payment_id) return 'already-fulfilled';
+
+          const now = new Date();
+          const license = order.device_id ? signDeviceLicense(issuer.key, order.device_id) : newLicenseKey();
+          if (!order.device_id) {
+            await licenses.insertOne({ _id: hex(hash(license)), mode: order.mode, order_id: order._id, devices: [] }, { session });
+          }
+          const email = order.email || paid.email || '';
+          const update = { session_id: paid.sessionId, payment_id: paid.paymentId, license_key: license, email, paid_at: now };
+          const recipient = mail.testRecipient || email;
+          if (mail.emailEnabled && recipient) {
+            update.mail = { sender: mail.from, recipient, status: 'pending', attempts: 0, next_attempt_at: now };
+          }
+          await orders.updateOne({ _id: order._id }, { $set: update }, { session });
+          return 'fulfilled';
+        }));
       } catch (error) {
-        await db.rollback();
+        if (error.code === 11000 && (error.keyPattern?.payment_id || error.keyPattern?.session_id)) return 'mismatch';
         throw error;
-      } finally {
-        db.release();
       }
     },
     async checkLicense(claim, mode, allowBinding = false) {
-      const db = await pool.getConnection();
-      try {
-        await db.beginTransaction();
-        if (claim.legacy) {
-          await db.execute(
-            `INSERT INTO islet_online_licenses (key_hash, mode, device_id, activated_at)
-             VALUES (?, ?, ?, UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE key_hash = key_hash`,
-            [claim.keyHash, mode, claim.device]);
-        }
-        const [[license]] = await db.execute('SELECT mode, device_id, revoked_at FROM islet_online_licenses WHERE key_hash = ? FOR UPDATE', [claim.keyHash]);
-        let result = 'invalid';
-        if (license?.mode === mode) {
-          if (license.revoked_at) result = 'revoked';
-          else {
-            if (license.device_id) {
-              await db.execute(`INSERT IGNORE INTO islet_license_devices (key_hash, device_id) VALUES (?, ?)`,
-                [claim.keyHash, license.device_id]);
-            }
-            const [devices] = await db.execute('SELECT device_id FROM islet_license_devices WHERE key_hash = ?', [claim.keyHash]);
-            if (devices.some(row => row.device_id === claim.device)) result = 'active';
-            else if (devices.length >= (claim.legacy ? 1 : 2)) result = 'different-device';
-            else if (!allowBinding) result = 'not-bound';
-            else {
-              await db.execute(`INSERT INTO islet_license_devices (key_hash, device_id, activated_at)
-                VALUES (?, ?, UTC_TIMESTAMP(3))`, [claim.keyHash, claim.device]);
-              result = 'active';
-            }
-            if (result === 'active') {
-              await db.execute(`UPDATE islet_online_licenses SET checked_at = UTC_TIMESTAMP(3),
-                activated_at = COALESCE(activated_at, UTC_TIMESTAMP(3)) WHERE key_hash = ?`, [claim.keyHash]);
-            }
-          }
-        }
-        await db.commit();
-        return result;
-      } catch (error) {
-        await db.rollback();
-        throw error;
-      } finally {
-        db.release();
+      const _id = hex(claim.keyHash);
+      const now = new Date();
+      if (claim.legacy) {
+        await licenses.updateOne({ _id }, { $setOnInsert: { mode, devices: [claim.device], activated_at: now } }, { upsert: true });
       }
+      const capacity = claim.legacy ? 1 : 2;
+      const access = allowBinding
+        ? { $or: [{ devices: claim.device }, { $expr: { $lt: [{ $size: '$devices' }, capacity] } }] }
+        : { devices: claim.device };
+      const activated = await licenses.findOneAndUpdate({ _id, mode, revoked_at: null, ...access }, [{
+        $set: { devices: { $setUnion: ['$devices', [claim.device]] }, checked_at: now, activated_at: { $ifNull: ['$activated_at', now] } }
+      }], { projection: { _id: 1 } });
+      if (activated) return 'active';
+      const license = await licenses.findOne({ _id, mode }, { projection: { revoked_at: 1, devices: 1 } });
+      if (!license) return 'invalid';
+      if (license.revoked_at) return 'revoked';
+      return license.devices.length >= capacity ? 'different-device' : 'not-bound';
+    },
+    async paidLicense(orderId) {
+      const order = await orders.findOne({ _id: orderId, paid_at: { $type: 'date' } }, { projection: { license_key: 1 } });
+      if (!order?.license_key) throw new Error('No paid license for that order');
+      return order.license_key;
+    },
+    async updateLicense(orderId, action) {
+      if (action !== 'revoke' && action !== 'reset-device') throw new Error('Unknown license action');
+      const change = action === 'revoke' ? { $set: { revoked_at: new Date() } }
+        : { $set: { devices: [] }, $unset: { activated_at: '' } };
+      const result = await licenses.updateOne({ order_id: orderId, revoked_at: null }, change);
+      if (!result.matchedCount) throw new Error('No active online license for that order');
     },
     async deliverDue(mode, send, logError = console.error) {
-      const db = await pool.getConnection();
-      const lock = 'islet-license-delivery-' + mode;
-      try {
-        const [[row]] = await db.execute('SELECT GET_LOCK(?, 0) AS acquired', [lock]);
-        if (!row.acquired) return;
-        try {
-          const [pending] = await db.execute(
-            `SELECT m.*, o.license_key, o.device_id, o.mode,
-                    IF(first_attempt_at < UTC_TIMESTAMP(3) - INTERVAL 23 HOUR, 1, 0) AS too_old
-             FROM islet_license_mail m JOIN islet_orders o ON o.id = m.order_id
-             WHERE o.mode = ? AND m.status = 'pending' AND m.next_attempt_at <= UTC_TIMESTAMP(3)
-             ORDER BY m.next_attempt_at LIMIT 10`, [mode]);
-          for (const mail of pending) {
-            if (mail.too_old) {
-              await db.execute("UPDATE islet_license_mail SET status = 'review' WHERE order_id = ?", [mail.order_id]);
-              continue;
-            }
-            const delaySeconds = Math.min(3600, 30 * 2 ** Math.min(mail.attempts, 7));
-            await db.execute(
-              `UPDATE islet_license_mail SET attempts = attempts + 1,
-               first_attempt_at = COALESCE(first_attempt_at, UTC_TIMESTAMP(3)),
-               next_attempt_at = TIMESTAMPADD(SECOND, ?, UTC_TIMESTAMP(3)) WHERE order_id = ?`,
-              [delaySeconds, mail.order_id]);
-            try {
-              const emailId = await send(mail);
-              await db.execute("UPDATE islet_license_mail SET status = 'sent', provider_id = ?, last_error = NULL WHERE order_id = ?",
-                [emailId, mail.order_id]);
-            } catch (error) {
-              const code = /^[A-Z0-9_]{2,36}$/.test(error.code || '') ? ` (${error.code})` : '';
-              const reason = error.name === 'TimeoutError' ? 'Email request timed out' : 'Email send or status update failed' + code;
-              await db.execute('UPDATE islet_license_mail SET last_error = ? WHERE order_id = ?', [reason, mail.order_id]);
-              logError(`${mail.order_id}: ${reason}`);
-            }
-          }
-        } finally {
-          await db.execute('SELECT RELEASE_LOCK(?)', [lock]);
+      for (let index = 0; index < 10; index++) {
+        const now = new Date();
+        const token = randomUUID();
+        const order = await orders.findOneAndUpdate({
+          mode, 'mail.status': 'pending', 'mail.next_attempt_at': { $lte: now },
+          $or: [{ 'mail.lease_until': null }, { 'mail.lease_until': { $lte: now } }]
+        }, { $set: { 'mail.lease': token, 'mail.lease_until': new Date(+now + 120000) } },
+        { sort: { 'mail.next_attempt_at': 1 } });
+        if (!order) return;
+        const filter = { _id: order._id, 'mail.lease': token };
+        const release = { 'mail.lease': '', 'mail.lease_until': '' };
+        if (order.mail.first_attempt_at && +now - +order.mail.first_attempt_at > 23 * 3600000) {
+          await orders.updateOne(filter, { $set: { 'mail.status': 'review' }, $unset: release });
+          continue;
         }
-      } finally {
-        db.release();
+        const delay = Math.min(3600, 30 * 2 ** Math.min(order.mail.attempts, 7));
+        const attempt = await orders.updateOne(filter, { $inc: { 'mail.attempts': 1 }, $set: {
+          'mail.first_attempt_at': order.mail.first_attempt_at || now,
+          'mail.next_attempt_at': new Date(+now + delay * 1000)
+        } });
+        if (!attempt.matchedCount) continue;
+        try {
+          const provider = await send({ ...order.mail, order_id: order._id, mode, license_key: order.license_key, device_id: order.device_id });
+          await orders.updateOne(filter, { $set: { 'mail.status': 'sent', 'mail.provider_id': provider },
+            $unset: { ...release, 'mail.last_error': '' } });
+        } catch (error) {
+          const code = /^[A-Z0-9_]{2,36}$/.test(error.code || '') ? ' (' + error.code + ')' : '';
+          const reason = error.name === 'TimeoutError' ? 'Email request timed out' : 'Email send or status update failed' + code;
+          await orders.updateOne(filter, { $set: { 'mail.last_error': reason }, $unset: release });
+          logError(order._id + ': ' + reason);
+        }
       }
     }
   };

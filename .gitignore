@@ -9,3 +9,4 @@
 !/legacy-public.pem
 *.pfx
 *.p12
+*.jsonl

@@ -15,7 +15,7 @@ import { escapeHtml } from './html.mjs';
 import { createPayPal, paypalId } from './paypal.mjs';
 import { createMailSender } from './email.mjs';
 import { adminSettings, checkAdmin, reportPage } from './reports.mjs';
-import { createStore, openDatabase } from './store.mjs';
+import { openDatabase } from './store.mjs';
 
 const types = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -484,13 +484,12 @@ async function run() {
   const settings = checkoutSettings(process.env);
   const issuer = licenseSettings(process.env, settings.mode);
   const adminCredential = adminSettings(process.env);
-  const host = process.env.HOST || '127.0.0.1';
+  const host = process.env.HOST || (process.env.RENDER === 'true' ? '0.0.0.0' : '127.0.0.1');
   const port = Number(process.env.PORT || 3100);
-  const origin = new URL(process.env.PUBLIC_ORIGIN || `http://127.0.0.1:${port}`).origin;
+  const origin = new URL(process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${port}`).origin;
   if (issuer.mode === 'live' && !origin.startsWith('https://')) throw new Error('Live licensing requires an HTTPS PUBLIC_ORIGIN');
   await stat(fileURLToPath(installer));
-  const pool = await openDatabase();
-  const store = createStore(pool);
+  const { client, store } = await openDatabase();
   const server = createApp(store, settings, {
     origin, issuer, adminCredential, supportEmail: process.env.SUPPORT_EMAIL, trustProxy: process.env.TRUST_LOCAL_PROXY === '1',
     trustCountryHeader: process.env.TRUST_COUNTRY_HEADER === '1'
@@ -506,13 +505,14 @@ async function run() {
   server.listen(port, host, () => console.log(`Islet listening on ${host}:${port} (checkout ${settings.mode})`));
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
     clearInterval(timer);
-    server.close(() => { void pool.end(); });
+    server.close(() => { void client.close(); });
   });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   run().catch(error => {
-    console.error(error.path ? `${error.code}: ${error.syscall} ${error.path}` : error.code || error.message);
+    const problem = error.name?.startsWith('Mongo') ? `MongoDB startup failed (${error.code || error.name})` : error.code || error.message;
+    console.error(error.path ? `${error.code}: ${error.syscall} ${error.path}` : problem);
     process.exitCode = 1;
   });
 }

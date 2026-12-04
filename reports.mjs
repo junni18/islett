@@ -35,7 +35,7 @@ const sum = (rows, field) => rows.reduce((total, row) => total + Number(row[fiel
 const manilaDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' });
 const shortDate = new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const longDate = new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'Asia/Manila' });
-const utcTime = value => escapeHtml(String(value ?? '').slice(0, 16).replace('T', ' '));
+const utcTime = value => escapeHtml((value instanceof Date ? value.toISOString() : String(value ?? '')).slice(0, 16).replace('T', ' '));
 
 function calendarDays(recorded, range, now) {
   const byDate = new Map(recorded.map(row => [String(row.day).slice(0, 10), row]));

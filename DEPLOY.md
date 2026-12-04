@@ -1,11 +1,28 @@
-# Islet on aaPanel
+# Deploy Islet
 
-This package serves the Islet website and the `Islet_0.2.4_x64-setup.exe` Windows installer. MySQL stores paid orders, the license issued for each order, delivery status, and daily traffic counts.
+This package serves the Islet website and the `Islet_0.2.4_x64-setup.exe` Windows installer. MongoDB stores paid orders, license records and device slots, email delivery status, support messages, and daily traffic counts.
 
-## Bring up the website
+## Render and MongoDB Atlas
 
-1. Point the DNS A record for islet.lspu.site to your Contabo server. In aaPanel, create a MySQL database and a dedicated local user with access to that database. The application creates its tables at startup.
-2. Upload and extract this ZIP into a private project directory, for example /opt/islet. Copy .env.example to .env, enter your MySQL database credentials, and restrict access to .env to the project’s service user. Leave CHECKOUT_MODE=off for the first launch.
+1. Create a Node web service from the repository root. Use `npm ci --omit=dev` to build, `npm start` to run, and `/healthz` for the health check. Islet uses Render's `PORT` and binds to `0.0.0.0` by default on Render.
+2. Create a MongoDB Atlas cluster and a database user with `readWrite` access to the Islet database. In Render, set the Atlas connection string as `MONGODB_URI` and set `MONGODB_DB=islet`. Add your service's outbound IP ranges to the [Atlas access list](https://render.com/docs/connect-to-mongodb-atlas). The app requires a replica set or sharded cluster for transactional payment fulfillment.
+3. For an initial test, keep `CHECKOUT_MODE=off`. The public origin defaults to the Render service URL. Add `islet.lspu.site` as a custom domain and set `PUBLIC_ORIGIN=https://islet.lspu.site` before using the shipped Windows app for live activation. Put the existing Ed25519 signing key in a Render Secret File and set `LICENSE_PRIVATE_KEY_FILE` to that file's absolute path.
+
+## Import a previous MySQL deployment
+
+Put the old site into maintenance mode so traffic, checkout, and license writes stop during the move. Back up the old database and keep the publisher signing key separately. Export to a private location outside the repository and public directories. Use a new, empty MongoDB database for the import.
+
+```sh
+mysql --batch --raw --skip-column-names -h OLD_HOST -u OLD_USER -p OLD_DATABASE < migration/export-mysql.sql > /private/islet-export.jsonl
+node --env-file=.env migration/import-mysql.mjs /private/islet-export.jsonl
+```
+
+The export contains customer data and activation keys. The importer copies paid orders, existing keys, authorized checkout sessions, device slots, revocations, mail status, support messages, and traffic. Verify the imported counts and an existing paid activation before switching traffic to the new deployment. Keep `LICENSE_PRIVATE_KEY_FILE` pointed at the same signing key so issued desktop builds can verify new leases.
+
+## Bring up the website on aaPanel
+
+1. Point the DNS A record for islet.lspu.site to your Contabo server. Create an Atlas database or connect to a MongoDB replica set with a dedicated database user. The app creates its collections and indexes at startup.
+2. Upload and extract this ZIP into a private project directory, for example /opt/islet. Copy .env.example to .env, set MONGODB_URI and MONGODB_DB, and restrict access to .env to the project’s service user. Leave CHECKOUT_MODE=off for the first launch.
 3. Use Node.js 24 and run npm ci --omit=dev in the project directory. In aaPanel, set up a Node.js project with npm start as the start command, a non-root run user, and start on boot. The default listen address is 127.0.0.1:3100.
 4. In aaPanel, point the reverse proxy for islet.lspu.site at http://127.0.0.1:3100, preserve the original request path, and enable SSL. Have the proxy set X-Real-IP to the client address and keep port 3100 local. If there is already an aaPanel website for this domain, edit that vhost instead of creating another one with the same name.
 
@@ -20,7 +37,7 @@ The equivalent Nginx location block inside the HTTPS vhost is:
 
 Open https://islet.lspu.site/healthz, then visit the homepage and use Download for Windows. Run npm run stats from the project directory to check the counts.
 
-The homepage includes a Support FAQ and a Send a message dialog. Messages are saved in MySQL and appear under Support inbox in /admn. Set SUPPORT_EMAIL in .env if you also want to publish an email link.
+The homepage includes a Support FAQ and a Send a message dialog. Messages are saved in MongoDB and appear under Support inbox in /admn. Set SUPPORT_EMAIL in .env if you also want to publish an email link.
 
 ## Test checkout and license email
 
@@ -70,8 +87,8 @@ If you temporarily disable sales after going live, set CHECKOUT_MODE=off and LIC
 - npm run orders shows recent orders and email delivery status. From the server, node --env-file=.env admin.mjs license <order-id> retrieves the stored key for a paid order.
 - To allow a move to another PC, run node --env-file=.env admin.mjs reset-device <order-id>. The customer's next manual activation claims the binding. To revoke a new online license, run node --env-file=.env admin.mjs revoke <order-id>. A PC that is offline can use its last confirmation until it expires.
 - The verified payment, license, and email job are saved in one transaction. Retried webhooks do not create another license. Email delivery retries automatically. If an SMTP server accepted a message but the connection dropped before confirmation, a retry can deliver the same key again. Orders whose delivery remains unresolved after the retry window go to review. Check your email provider's logs before manually sending their saved key.
-- Back up the MySQL database and the publisher key securely and separately. Keep backups and server credentials outside public folders.
+- Back up MongoDB and the publisher key securely and separately. Keep backups and server credentials outside public folders.
 
 ## Update an existing aaPanel install
 
-Extract the release archive into the existing Node project folder. It contains .env.example but does not replace .env. Keep your database and secrets in place. Run npm ci --omit=dev, then restart. The MySQL tables are created automatically on startup without replacing existing orders or reports.
+Extract the release archive into the existing Node project folder. It contains .env.example but does not replace .env. If the existing version uses MySQL, import its data as described above before switching database settings. Run npm ci --omit=dev, then restart.
