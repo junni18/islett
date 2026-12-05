@@ -6,7 +6,7 @@ This package serves the Islet website and the `Islet_0.2.4_x64-setup.exe` Window
 
 1. Create a Node web service from the repository root. Use `npm ci --omit=dev` to build, `npm start` to run, and `/healthz` for the health check. Islet uses Render's `PORT` and binds to `0.0.0.0` by default on Render.
 2. Create a MongoDB Atlas cluster and a database user with `readWrite` access to the Islet database. In Render, set the Atlas connection string as `MONGODB_URI` and set `MONGODB_DB=islet`. Add your service's outbound IP ranges to the [Atlas access list](https://render.com/docs/connect-to-mongodb-atlas). The app requires a replica set or sharded cluster for transactional payment fulfillment.
-3. For an initial test, keep `CHECKOUT_MODE=off`. The public origin defaults to the Render service URL. Add `islet.lspu.site` as a custom domain and set `PUBLIC_ORIGIN=https://islet.lspu.site` before using the shipped Windows app for live activation. Put the existing Ed25519 signing key in a Render Secret File and set `LICENSE_PRIVATE_KEY_FILE` to that file's absolute path.
+3. For an initial test, keep `CHECKOUT_MODE=off`. The public origin defaults to the Render service URL. Add `islet.capiroso.com` as a custom domain and set `PUBLIC_ORIGIN=https://islet.capiroso.com` before using the Windows app for live activation. Put the matching Ed25519 private signing key in a Render Secret File and set `LICENSE_PRIVATE_KEY_FILE` to that file's absolute path.
 
 ## Import a previous MySQL deployment
 
@@ -43,7 +43,7 @@ The homepage includes a Support FAQ and a Send a message form. Messages are save
 
 1. Set PRICE_CENTAVOS to your chosen price. For example, 19900 represents PHP 199.00. Set CHECKOUT_MODE=test and add your PayMongo test keys as PAYMONGO_SECRET_KEY and PAYMONGO_PUBLIC_KEY.
 2. On the server generate a separate test signing key with openssl genpkey -algorithm ED25519 -out islet-test.pem. Store it privately and point LICENSE_PRIVATE_KEY_FILE to it. Test keys cannot activate the released desktop app.
-3. In PayMongo Test Mode, add payment.paid to the webhook for https://islet.lspu.site/api/webhooks/paymongo. Keep checkout_session.payment.paid enabled while any older hosted orders are pending. Set the endpoint's signing secret as PAYMONGO_WEBHOOK_SECRET. Repeat for the live webhook before taking payments.
+3. In PayMongo Test Mode, add payment.paid to the webhook for https://islet.capiroso.com/api/webhooks/paymongo. Keep checkout_session.payment.paid enabled while any older hosted orders are pending. Set the endpoint's signing secret as PAYMONGO_WEBHOOK_SECRET. Repeat for the live webhook before taking payments.
 4. Email is optional. Leave SMTP_HOST and RESEND_API_KEY blank for thank-you-page delivery only. To enable SMTP, set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, LICENSE_FROM_EMAIL, and TEST_RECIPIENT_EMAIL. Leave SMTP_SECURE blank for TLS on port 465 or required STARTTLS on other ports. For Resend, leave SMTP_HOST blank and set RESEND_API_KEY, LICENSE_FROM_EMAIL, and TEST_RECIPIENT_EMAIL instead.
 5. Open `/?dialog=buy` on your staging site, select **Start QR Ph test**, and open the PayMongo simulator. Confirm that the browser opens the thank-you page and shows one key once the paid webhook arrives. When email is enabled, test mail goes to the test inbox. Live QR Ph may omit the buyer’s email. Buyers can copy their key from the thank-you page in the same browser. Test keys do not activate the public installer.
 
@@ -67,13 +67,13 @@ With aaPanel's local proxy, keep TRUST_LOCAL_PROXY=1 and make sure Nginx overwri
 
 To refresh the country data, download the latest IP to Country Lite MMDB from https://db-ip.com/db/download/ip-to-country-lite, verify the decompressed file against the published checksum, replace geoip/dbip-country-lite.mmdb.gz with the downloaded gzip file, and restart the app.
 
-For delivery even if the buyer closes PayPal before returning, add https://islet.lspu.site/api/webhooks/paypal as a webhook for that same REST app. Subscribe to CHECKOUT.ORDER.APPROVED and PAYMENT.CAPTURE.COMPLETED. Copy the webhook ID to PAYPAL_WEBHOOK_ID. With Sandbox still selected, restart and test the Buy a license dialog using a separate Sandbox personal buyer account.
+For delivery even if the buyer closes PayPal before returning, add https://islet.capiroso.com/api/webhooks/paypal as a webhook for that same REST app. Subscribe to CHECKOUT.ORDER.APPROVED and PAYMENT.CAPTURE.COMPLETED. Copy the webhook ID to PAYPAL_WEBHOOK_ID. With Sandbox still selected, restart and test the Buy a license dialog using a separate Sandbox personal buyer account.
 
 Before setting CHECKOUT_MODE=live, confirm you can receive and withdraw through your PayPal Business account. Replace the Sandbox credentials and webhook ID with the Live ones and use the production signing key. Guest card checkout depends on eligibility and buyer context. All configured providers switch together with CHECKOUT_MODE.
 
 For each enabled provider use its approved live credentials and webhook configuration. Use the current Islet publisher private key that matches public.pem and the public key shipped with the 0.2.4 desktop installer. The package includes public verification keys. Store the private key outside served folders, restrict its file permissions to the service user, and set LICENSE_PRIVATE_KEY_FILE to its path. Set both CHECKOUT_MODE and LICENSE_MODE to live, then restart. Confirm the Buy dialog no longer shows the test notice.
 
-Deploy the server files and new installer together when rotating the publisher key. Islet 0.1.12 accepts legacy device-bound licenses and previously cached confirmations signed by the earlier key. Older app builds need the 0.1.12 update to validate new confirmations. Test checkout still uses its separate signing key.
+Deploy the server files and rebuilt installer together when rotating the publisher key. The rebuilt installer accepts legacy device-bound licenses and cached confirmations signed with the previous keys. Older installations need the rebuilt installer to verify new confirmations. Test checkout still uses its separate signing key.
 
 Before changing the checkout mode, run this from the project directory with the path to your new private key. It compares only the derived public key, and prints a message on a match.
 

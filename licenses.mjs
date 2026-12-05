@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 
 const publicKey = createPublicKey(readFileSync(new URL('./public.pem', import.meta.url)));
 const legacyPublicKey = createPublicKey(readFileSync(new URL('./legacy-public.pem', import.meta.url)));
+const previousPublicKey = createPublicKey(readFileSync(new URL('./previous-public.pem', import.meta.url)));
+const trustedKeys = [publicKey, previousPublicKey, legacyPublicKey];
 const week = 7 * 24 * 60 * 60 * 1000;
 const product = 'floating-island';
 export const validDevice = /^FI-[a-f0-9]{32}$/;
@@ -20,9 +22,8 @@ export function licenseSettings(env, checkoutMode) {
   const key = createPrivateKey(readFileSync(env.LICENSE_PRIVATE_KEY_FILE));
   if (key.asymmetricKeyType !== 'ed25519') throw new Error('Use an Ed25519 signing key');
   const signer = createPublicKey(key).export({ type: 'spki', format: 'der' });
-  const matches = signer.equals(publicKey.export({ type: 'spki', format: 'der' }));
-  const matchesLegacy = signer.equals(legacyPublicKey.export({ type: 'spki', format: 'der' }));
-  if (mode === 'live' ? !matches : matches || matchesLegacy) {
+  const matches = candidate => signer.equals(candidate.export({ type: 'spki', format: 'der' }));
+  if (mode === 'live' ? !matches(publicKey) : trustedKeys.some(matches)) {
     throw new Error('Use a separate test signing key and the current Islet publisher key only in live mode');
   }
   return { mode, key };
@@ -53,7 +54,7 @@ export function licenseClaim(settings, input, device) {
   if (!parts) return null;
   const message = Buffer.from('FI2.' + parts[1]);
   const signature = Buffer.from(parts[2], 'base64url');
-  if (![publicKey, legacyPublicKey].some(key => verify(null, message, key, signature))) return null;
+  if (!trustedKeys.some(key => verify(null, message, key, signature))) return null;
   try {
     const parsed = JSON.parse(Buffer.from(parts[1], 'base64url'));
     const limit = parsed.expires === null ? Infinity : Date.parse(parsed.expires);

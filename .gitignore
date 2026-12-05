@@ -7,6 +7,7 @@
 *.pem
 !/public.pem
 !/legacy-public.pem
+!/previous-public.pem
 *.pfx
 *.p12
 *.jsonl
