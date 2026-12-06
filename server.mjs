@@ -331,7 +331,8 @@ export function createApp(store, settings, { origin, renderOrigin, issuer = { mo
       const resetTraffic = path === '/admn/traffic/reset' && req.method === 'POST';
       if ((read && (adminPage || exportTraffic)) || resetTraffic) {
         if (!adminCredential) return reply(res, 404, 'Not found');
-        const secure = req.socket.encrypted || (isLocalProxy(req, trustProxy) && req.headers['x-forwarded-proto'] === 'https');
+        const trustedProxy = renderIngress || isLocalProxy(req, trustProxy);
+        const secure = req.socket.encrypted || (trustedProxy && req.headers['x-forwarded-proto'] === 'https');
         if (!secure) return reply(res, 403, 'Islet reports require HTTPS.');
         if (!checkAdmin(req.headers.authorization, adminCredential)) {
           if (req.headers.authorization && !limitAdminFailures(req)) return reply(res, 429, 'Too many sign-in attempts.');
