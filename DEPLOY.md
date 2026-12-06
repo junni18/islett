@@ -85,7 +85,7 @@ If you temporarily disable sales after going live, set CHECKOUT_MODE=off and LIC
 
 ## Records and recovery
 
-- To enable the private reports dashboard, set ADMIN_USERNAME and a unique ADMIN_PASSWORD of at least 20 characters, then restart. Visit https://islet.lspu.site/admn and sign in using those credentials. It requires valid website HTTPS and the trusted local proxy's X-Forwarded-Proto header. Use the same proxy settings from the website steps above.
+- To enable the private reports dashboard, set ADMIN_USERNAME and a unique, non-empty ADMIN_PASSWORD, then restart. Visit https://islet.capiroso.com/admn and sign in using those credentials. It requires valid website HTTPS and the trusted local proxy's X-Forwarded-Proto header. Use the same proxy settings from the website steps above.
 - In dashboard Settings, export all daily traffic as CSV or reset homepage views and download requests for an inclusive Manila date range or all dates. Resetting traffic has no effect on orders, licenses, or support messages.
 - npm run stats shows totals and the last 30 recorded days in Manila time. A view is a homepage GET and a download is an installer GET. Refreshes, bots, and interrupted transfers can count. The counter stores no IP addresses or cookies.
 - npm run orders shows recent orders and email delivery status. From the server, node --env-file=.env admin.mjs license <order-id> retrieves the stored key for a paid order.

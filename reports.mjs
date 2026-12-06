@@ -5,8 +5,8 @@ const digest = value => createHash('sha256').update(value).digest();
 
 export function adminSettings(env) {
   if (!env.ADMIN_USERNAME && !env.ADMIN_PASSWORD) return null;
-  if (!/^[A-Za-z0-9_.@-]{1,80}$/.test(env.ADMIN_USERNAME || '') || (env.ADMIN_PASSWORD || '').length < 20) {
-    throw new Error('Set ADMIN_USERNAME and an ADMIN_PASSWORD of at least 20 characters');
+  if (!/^[A-Za-z0-9_.@-]{1,80}$/.test(env.ADMIN_USERNAME || '') || !env.ADMIN_PASSWORD) {
+    throw new Error('Set ADMIN_USERNAME and a non-empty ADMIN_PASSWORD');
   }
   return digest(env.ADMIN_USERNAME + ':' + env.ADMIN_PASSWORD);
 }
