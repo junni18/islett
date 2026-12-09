@@ -253,7 +253,7 @@ export function createApp(store, settings, { origin, renderOrigin, issuer = { mo
     const nav = available
       ? `<a class="button button-primary nav-cta" href="${href}" data-site-dialog="buy">Buy a license</a>`
       : '<a class="button button-primary nav-cta" href="/download/windows">Download free trial</a>';
-    const buy = available ? `<a class="button button-primary price-cta" href="${href}" data-site-dialog="buy"><span>Buy a license</span> ${priceLabel(market)}</a>` : '';
+    const buy = available ? `<a class="button button-outline price-cta" href="${href}" data-site-dialog="buy"><span>Buy a license</span> ${priceLabel(market)}</a>` : '';
     const testNote = available && settings.mode === 'test' ? '<p class="checkout-test-note">Test checkout</p>' : '';
     return { nav, buy, testNote };
   }

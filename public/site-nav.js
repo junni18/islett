@@ -29,3 +29,23 @@ new ResizeObserver(measureHeader).observe(header);
 window.addEventListener('scroll', updateCurrentSection, { passive: true });
 window.addEventListener('hashchange', updateCurrentSection);
 window.addEventListener('pageshow', updateCurrentSection);
+
+const demoLink = document.querySelector('.demo-cta');
+const demoFrame = document.querySelector('.real-demo');
+
+function openDemoDock() {
+  const dock = demoFrame.contentDocument?.querySelector('[data-demo-panel="dock"]');
+  if (dock?.getAttribute('aria-pressed') === 'false') dock.click();
+}
+
+demoLink?.addEventListener('click', event => {
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const frameDocument = demoFrame?.contentDocument;
+  if (frameDocument?.readyState === 'complete' && frameDocument.URL !== 'about:blank') {
+    openDemoDock();
+  } else {
+    demoFrame?.addEventListener('load', () => {
+      if (window.location.hash === demoLink.hash) openDemoDock();
+    }, { once: true });
+  }
+});

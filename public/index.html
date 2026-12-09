@@ -7,12 +7,12 @@
   <meta name="description" content="Islet brings your app dock, search, calendar, media, and quick controls to one small spot on Windows. Try the interactive demo.">
   <title>Islet — A little island. Endless possibilities.</title>
   <link rel="icon" href="assets/islet-icon.png" type="image/png">
-  <link rel="stylesheet" href="/styles.css?v=active-nav">
+  <link rel="stylesheet" href="/styles.css?v=demo-entry">
   <link rel="stylesheet" href="/buy.css?v=checkout-5">
   <script defer src="/site-dialogs.js?v=3"></script>
   <script defer src="assets/lucide.min.js"></script>
   <script defer src="/site-icons.js"></script>
-  <script defer src="/site-nav.js"></script>
+  <script defer src="/site-nav.js?v=demo-entry"></script>
 
 </head>
 <body>
@@ -27,26 +27,31 @@
   <main id="main">
     <section class="hero wrap" id="home">
       <div class="hero-copy">
-        <h1>A little island. <span>Endless possibilities.</span></h1>
-        <p class="hero-text">A quiet notch for your Windows desktop. Search, launch, and control what’s playing from the top of your screen.</p>
+        <h1>Your everyday tools, <span>one notch away.</span></h1>
+        <p class="hero-text">Launch apps, search, and control what’s playing from a small notch at the top of your Windows desktop.</p>
         <div class="actions hero-actions">
-          <a class="button button-outline" href="/download/windows" aria-describedby="download-details">Download free trial</a>
+          <a class="button demo-cta" href="#demo" aria-describedby="demo-access">Try the browser demo <i data-lucide="arrow-down" aria-hidden="true"></i></a>
+          <a class="button button-outline" href="/download/windows" aria-describedby="download-details">Download Windows trial</a>
           <!-- ISLET_BUY_LINK -->
         </div>
-        <p class="download-details" id="download-details">Islet 0.2.4 · Windows x64 · 25 MB</p>
+        <p class="hero-action-details"><span id="demo-access">No download or signup for the demo.</span> <span id="download-details">7-day trial · Windows x64 · 25 MB</span></p>
         <!-- ISLET_CHECKOUT_NOTE -->
-
       </div>
-      <div class="laptop">
-      <div class="laptop-lid">
-      <span class="laptop-camera" aria-hidden="true"></span>
-      <div class="showcase" id="demo" role="region" aria-label="Interactive Islet preview">
-        <iframe class="real-demo" src="/demo-app/index.html?v=usage-dashboard-2" title="Interactive Islet desktop demo" loading="lazy"></iframe>
-      </div>
-      </div>
-      <div class="laptop-base" aria-hidden="true"></div>
-      </div>
-      <p class="demo-description">Try the notch or jump straight to Dock, Search, Todo, or Usage. The demo uses sample apps, media, and resource readings.</p>
+      <section class="demo-preview" id="demo" aria-labelledby="demo-heading" tabindex="-1">
+        <div class="demo-intro">
+          <h2 id="demo-heading">Explore Islet</h2>
+          <p>Pick a sample app in the Dock or use the shortcuts to try Search, Todo, and Usage.</p>
+        </div>
+        <div class="laptop">
+          <div class="laptop-lid">
+            <span class="laptop-camera" aria-hidden="true"></span>
+            <div class="showcase">
+              <iframe class="real-demo" src="/demo-app/index.html?v=usage-dashboard-2" title="Interactive Islet desktop demo" loading="lazy"></iframe>
+            </div>
+          </div>
+          <div class="laptop-base" aria-hidden="true"></div>
+        </div>
+      </section>
     </section>
 
     <section class="feature-section" id="features" aria-labelledby="feature-heading">
